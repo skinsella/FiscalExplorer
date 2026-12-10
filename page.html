@@ -83,7 +83,7 @@ figure.evidence>div:not(.effect-track){margin-top:.35rem}
 <h1>Fiscal Surplus Explorer</h1>
 <p>When does a country enter surplus, stay there, or return to deficit? Explore the historical record and test what might explain it.</p>
 <figure class="hero-figure"><canvas id="hero-stripe" role="img" aria-label="Irish general government balance as a share of GDP each year since 1990. Select a bar to open that year."></canvas>
-<figcaption id="hero-caption">Ireland’s general government balance, % of GDP. Select a year to open it below.</figcaption></figure>
+<figcaption id="hero-caption">Ireland’s general government balance, % of GNI*. Select a year to open it below.</figcaption></figure>
 </header>
 <nav aria-label="Sections"><a href="#ireland">Ireland</a><a href="#papers">The four papers</a><a href="#overview">Surplus spells</a><a href="#history">Country histories</a><a href="#parliament">Parliamentary rhetoric</a><a href="#gaps">Research gaps</a><a href="#lab">Hypothesis lab</a></nav>
 <main>
@@ -91,13 +91,14 @@ figure.evidence>div:not(.effect-track){margin-top:.35rem}
 <h2>What should Ireland do with a surplus?</h2>
 <p>If the revenue behind a surplus could reverse, what evidence would justify using it for permanent commitments? Start with a year and follow the balance, the fiscal response and what parliament was saying.</p>
 <div class="controls"><label>Irish fiscal year<select id="irish-year"></select></label>
+<label>Measure against<select id="irish-base"><option value="gni">GNI*</option><option value="gdp">GDP</option></select></label>
 <a id="irish-history" href="#history">Compare with another country</a>
 <a id="irish-rhetoric" href="#parliament">See the Irish rhetoric series</a>
 <button id="irish-test" type="button">Test what predicts next-year surplus</button></div>
 <canvas id="irish-strip" role="img" aria-label="Irish balance and gross debt by year. Select a bar to choose a year."></canvas>
 <div class="key" id="irish-key"></div>
 <div class="scroll"><table id="irish-data"></table></div>
-<p class="meta">Fiscal ratios through the latest IMF-reported actuals come from the October 2026 World Economic Outlook. The Paper 1 panel ends earlier. Bars show the balance and the line shows gross debt, both as percentages of GDP. Debt-ratio changes alone cannot identify how a surplus was used. Parliamentary discourse comes from the focused Irish classifier.</p>
+<p class="meta">Fiscal ratios through the latest IMF-reported actuals come from the October 2026 World Economic Outlook. The Paper 1 panel ends earlier. Bars show the balance and the line shows gross debt. Both are shown against GNI* by default, using CSO GDP and GNI* at current prices (PxStat table NA001, 1995 to 2025) to rescale the WEO ratios. Switch to GDP to see the IMF ratios as published. The models and the hypothesis lab use GDP throughout. Debt-ratio changes alone cannot identify how a surplus was used. Parliamentary discourse comes from the focused Irish classifier.</p>
 </section>
 <section id="papers"><h2>Four papers, one fiscal sequence</h2>
 <div id="paper-cards" class="cards"></div>

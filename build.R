@@ -148,7 +148,8 @@ fields_used <- strsplit(paste(
   "ndi_kw ndi_llm nfi_llm nci_llm lag_ndi lag_ndi_kw lag_nfi_llm lag_nci_llm lag_norm_bridge_kw lag_norm_bridge_llm"
 ), " ", fixed = TRUE)[[1]]
 payload <- toJSON(list(rows = d[fields_used], transitions = transitions, parliament = parliament,
-                       irelandFiscal = ireland_fiscal), dataframe = "rows",
+                       irelandFiscal = ireland_fiscal,
+                       irelandGNIStar = read.csv(file.path(explorer_dir, "ireland-gni-star.csv"))), dataframe = "rows",
                   na = "null", digits = 12)
 writeLines(gsub("<", "\\u003c", payload, fixed = TRUE), snapshot)
 render()

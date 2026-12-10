@@ -1,6 +1,15 @@
 "use strict";
 const $ = id => document.getElementById(id);
-const {rows, transitions, parliament, irelandFiscal} = JSON.parse($("dataset").textContent);
+const {rows, transitions, parliament, irelandFiscal, irelandGNIStar} = JSON.parse($("dataset").textContent);
+// Irish ratios can be shown against GNI*. Everything else, including every model, stays on GDP.
+const gniFactor=new Map(irelandGNIStar.map(r=>[r.year,r.gdp_eur_m/r.gni_star_eur_m]));
+let irishBase="gni";
+const baseLabel=code=>code==="IRL" && irishBase==="gni"?"GNI*":"GDP";
+const toBase=(code,year,v)=>{
+  if(code!=="IRL" || irishBase==="gdp" || !Number.isFinite(v)) return v;
+  const factor=gniFactor.get(year);
+  return factor?v*factor:null;
+};
 const years = rows.map(r => r.year);
 const first = Math.min(...years), last = Math.max(...years);
 const codes = [...new Set(rows.map(r => r.iso3c))].sort();
@@ -87,7 +96,7 @@ function keyRow(target,entries) {
 }
 
 // Bar strip of the balance, shared by the hero and the Ireland walkthrough.
-function balanceStrip(canvas,data,{dark=false,selected=null,floor=-16,debt=false}={}) {
+function balanceStrip(canvas,data,{dark=false,selected=null,floor=-20,debt=false}={}) {
   const {ctx,width,height}=setupCanvas(canvas);
   const span=data.map(d=>d.year), y0=Math.min(...span), y1=Math.max(...span);
   const values=data.map(d=>d.balance).filter(finite);
@@ -152,8 +161,9 @@ function chart() {
   const {ctx,width,height}=setupCanvas(canvas);
   const left=48,right=14, x=t=>left+(width-left-right)*(t-first+.5)/(last-first+1);
   const slot=(width-left-right)/(last-first+1), w=Math.max(2,Math.min(16,slot*.66));
-  const values=data.flat().map(r=>r.fiscal_balance).filter(finite);
-  const floor=-15, hi=Math.max(4,Math.ceil(Math.max(...values)/4)*4), lo=Math.max(floor,Math.min(-4,Math.floor(Math.min(...values)/4)*4));
+  const shown=r=>toBase(r.iso3c,r.year,r.fiscal_balance);
+  const values=data.flat().map(shown).filter(finite);
+  const floor=-20, hi=Math.max(4,Math.ceil(Math.max(...values)/4)*4), lo=Math.max(floor,Math.min(-4,Math.floor(Math.min(...values)/4)*4));
   const fitHeight=showFit?150:0, gap=26;
   const panel=(height-24-fitHeight-(showFit?gap:0))/data.length;
   ctx.lineWidth=1;
@@ -161,14 +171,15 @@ function chart() {
     const top=i*panel+22, bottom=(i+1)*panel-6;
     const y=v=>top+(bottom-top)*(hi-Math.max(lo,Math.min(hi,v)))/(hi-lo);
     ctx.font="600 13px "+FONT.split(" ").slice(1).join(" ");ctx.textAlign="left";ctx.fillStyle=colours[i];
-    ctx.fillText(name(selected[i])+", balance % of GDP",left,top-11);ctx.font=FONT;
+    ctx.fillText(name(selected[i])+", balance % of "+baseLabel(selected[i]),left,top-11);ctx.font=FONT;
     for(const v of [hi,0,lo]) {
       ctx.strokeStyle=v===0?"#9aa9b7":C("grid");rule(ctx,left,y(v),width-right,y(v));
       ctx.fillStyle=C("muted");ctx.textAlign="right";ctx.fillText(v?(v>0?"+":"")+v+"%":"0",left-6,y(v));
     }
     for(const r of list) {
-      if(!finite(r.fiscal_balance)) continue;
-      const v=r.fiscal_balance, X=x(r.year)-w/2;
+      const v=shown(r);
+      if(!finite(v)) continue;
+      const X=x(r.year)-w/2;
       ctx.fillStyle=stateColour(r.state);
       ctx.fillRect(X,Math.min(y(0),y(v)),w,Math.max(1.5,Math.abs(y(v)-y(0))));
       if(v<lo) {
@@ -220,24 +231,26 @@ function chart() {
     const year=Math.max(first,Math.min(last,Math.floor(first+(event.offsetX-left)/slot)));
     $("chart-hover").textContent=year+". "+data.map((list,i)=>{
       const r=list.find(row=>row.year===year);
-      return name(selected[i])+" "+(finite(r?.fiscal_balance)?signed(r.fiscal_balance)+"% of GDP, "+(stateName[r.state]||"state unknown").toLowerCase():"no balance recorded")+
+      return name(selected[i])+" "+(r && finite(shown(r))?signed(shown(r))+"% of "+baseLabel(r.iso3c)+", "+(stateName[r.state]||"state unknown").toLowerCase():"no balance recorded")+
         (showFit && finite(r?.[probability])?", fitted "+one(100*r[probability])+"%":"")+
         (showFit && r?.[series]===1?", event observed":"");
     }).join(". ")+".";
   };
   canvas.onpointerleave=()=>{$("chart-hover").textContent="";};
   const clipped=values.some(v=>v<floor)?" Bars below "+floor+"% are cut short and labelled with their value.":"";
-  $("chart-note").textContent="Bars are coloured by fiscal state."+clipped+(showFit?
+  const gniNote=selected.includes("IRL") && irishBase==="gni"?" Ireland is shown against GNI*, which the CSO publishes from 1995. Other countries are shown against GDP, and every model fit uses GDP.":"";
+  $("chart-note").textContent="Bars are coloured by fiscal state."+gniNote+clipped+(showFit?
     (transitions.find(t=>t.id===series)?.verified?
       " Grey lines show other countries’ in-sample fits. Ticks under the lower panel mark years where the transition happened. ":
       " The archived continuation fit could not be reproduced reliably, so only observed events are marked. ")+counts.join(". ")+".":"");
-  writeTable("chart-table",["Country","Year","Balance (% GDP)","State",...(showFit?["In-sample fit","Observed event"]:[])],
-    data.flat().map(r=>[name(r.iso3c),String(r.year),finite(r.fiscal_balance)?one(r.fiscal_balance):null,stateName[r.state]??r.state,
+  writeTable("chart-table",["Country","Year","Balance","State",...(showFit?["In-sample fit","Observed event"]:[])],
+    data.flat().map(r=>[name(r.iso3c),String(r.year),finite(shown(r))?one(shown(r))+"% of "+baseLabel(r.iso3c):null,stateName[r.state]??r.state,
       ...(showFit?[finite(r[probability])?one(100*r[probability])+"%":null,r[series]]:[])]));
 }
 
 function stateGrid() {
   const table=$("state-grid");
+  table.replaceChildren();
   const lookup=new Map(rows.map(r=>[r.iso3c+":"+r.year,r]));
   const span=Array.from({length:last-first+1},(_,i)=>first+i);
   const head=el("tr",null,el("thead",null,table));
@@ -252,7 +265,7 @@ function stateGrid() {
     for (const year of span) {
       const r=lookup.get(code+":"+year);
       const cell=el("td","",row);
-      cell.title=label+" "+year+": "+(r?.state?stateName[r.state]+(finite(r.fiscal_balance)?", "+signed(r.fiscal_balance)+"% of GDP":""):"not in panel");
+      cell.title=label+" "+year+": "+(r?.state?stateName[r.state]+(finite(toBase(code,year,r.fiscal_balance))?", "+signed(toBase(code,year,r.fiscal_balance))+"% of "+baseLabel(code):""):"not in panel");
       if(r?.state) cell.setAttribute("data-state",r.state);
     }
   }
@@ -634,28 +647,41 @@ const irish=irelandFiscal.map(fiscal=>{
 });
 options("irish-year",irish.map(r=>[String(r.year),String(r.year)]));
 $("irish-year").value="2019";
-const irishSeries=irish.filter(r=>finite(r.gfs_balance)).map(r=>({year:r.year,balance:r.gfs_balance,debt:r.debt_pct_gdp}));
+// Converts a WEO ratio and its forward change to the chosen denominator.
+const irishRatio=(r,level)=>toBase("IRL",r.year,r[level]);
+const irishChange=(r,level,change)=>{
+  if(!finite(r[level]) || !finite(r[change])) return null;
+  const now=toBase("IRL",r.year,r[level]), next=toBase("IRL",r.year+1,r[level]+r[change]);
+  return finite(now) && finite(next)?next-now:null;
+};
+const irishSeries=()=>irish.map(r=>({year:r.year,balance:irishRatio(r,"gfs_balance"),debt:irishRatio(r,"debt_pct_gdp")})).filter(r=>finite(r.balance));
+const heroDefault=()=>"Ireland’s general government balance, % of "+baseLabel("IRL")+". Select a year to open it below.";
 const pickYear=(canvas,toYear)=>event=>{
   const year=toYear(event.offsetX);
   if(!irish.some(r=>r.year===year)) return;
   $("irish-year").value=String(year);irelandStory();
 };
 function drawIrishStrip() {
-  const toYear=balanceStrip($("irish-strip"),irishSeries,{selected:Number($("irish-year").value),debt:true});
+  const series=irishSeries();
+  const toYear=balanceStrip($("irish-strip"),series,{selected:Number($("irish-year").value),debt:true});
   $("irish-strip").onclick=pickYear($("irish-strip"),toYear);
   $("irish-strip").onpointermove=event=>{
-    const r=irishSeries.find(d=>d.year===toYear(event.offsetX));
-    $("irish-strip").title=r?r.year+": balance "+signed(r.balance)+"% of GDP"+(finite(r.debt)?", gross debt "+one(r.debt)+"%":""):"";
+    const r=series.find(d=>d.year===toYear(event.offsetX));
+    $("irish-strip").title=r?r.year+": balance "+signed(r.balance)+"% of "+baseLabel("IRL")+(finite(r.debt)?", gross debt "+one(r.debt)+"%":""):"";
   };
 }
 function drawHero() {
   const hero=$("hero-stripe");
-  const toYear=balanceStrip(hero,irishSeries,{dark:true});
+  const series=irishSeries();
+  const toYear=balanceStrip(hero,series,{dark:true});
+  $("hero-caption").textContent=heroDefault();
   hero.onclick=event=>{pickYear(hero,toYear)(event);$("ireland").scrollIntoView();};
   hero.onpointermove=event=>{
-    const r=irishSeries.find(d=>d.year===toYear(event.offsetX));
-    $("hero-caption").textContent=r?r.year+". Balance "+signed(r.balance)+"% of GDP"+(finite(r.debt)?", gross debt "+one(r.debt)+"% of GDP":"")+". Select to open this year below.":
-      "Ireland’s general government balance, % of GDP. Select a year to open it below.";
+    const r=series.find(d=>d.year===toYear(event.offsetX));
+    const unit="% of "+baseLabel("IRL");
+    $("hero-caption").textContent=r?r.year+". Balance "+signed(r.balance)+unit+(finite(r.debt)?", gross debt "+one(r.debt)+unit:"")+". Select to open this year below.":heroDefault();
+  };
+  hero.onpointerleave=()=>{$("hero-caption").textContent=heroDefault();
   };
 }
 keyRow($("irish-key"),[["Surplus",C("surplus")],["Deficit",C("deficit")],["Gross debt, right axis",C("a")],["Selected year",C("gilt")]]);
@@ -665,14 +691,15 @@ function irelandStory() {
   drawIrishStrip();
   const r=irish.find(row=>row.year===Number($("irish-year").value));
   const discourse=parliament.annual.find(row=>row.iso3c==="IRL" && row.year===r.year);
-  const ratio=v=>finite(v)?signed(v)+"% of GDP":null;
+  const ratio=v=>finite(v)?signed(v)+"% of "+baseLabel("IRL"):null;
   const change=v=>finite(v)?one(v)+" percentage points":null;
   writeTable("irish-data",["What to look for","What the records show"],[
-    ["Fiscal position in "+r.year,ratio(r.gfs_balance)],
-    ["Fiscal position in "+(r.year+1),ratio(r.gfs_next)],
-    ["Change in debt ratio by "+(r.year+1),change(r.change_debt_pct_gdp)],
-    ["Change in expenditure ratio by "+(r.year+1),change(r.change_expenditure_pct_gdp)],
-    ["Change in revenue ratio by "+(r.year+1),change(r.change_revenue_pct_gdp)],
+    ["Fiscal position in "+r.year,ratio(irishRatio(r,"gfs_balance"))],
+    ["Fiscal position in "+(r.year+1),ratio(toBase("IRL",r.year+1,r.gfs_next))],
+    ["Gross debt in "+r.year,finite(irishRatio(r,"debt_pct_gdp"))?one(irishRatio(r,"debt_pct_gdp"))+"% of "+baseLabel("IRL"):null],
+    ["Change in debt ratio by "+(r.year+1),change(irishChange(r,"debt_pct_gdp","change_debt_pct_gdp"))],
+    ["Change in expenditure ratio by "+(r.year+1),change(irishChange(r,"expenditure_pct_gdp","change_expenditure_pct_gdp"))],
+    ["Change in revenue ratio by "+(r.year+1),change(irishChange(r,"revenue_pct_gdp","change_revenue_pct_gdp"))],
     ["Revised disposition coding",r.redistribute===0?"Save":r.redistribute===1?"Redistribute":null],
     ["Parliamentary discourse",discourse?fmt(discourse.ndi)+" across "+discourse.speeches.toLocaleString("en-IE")+" classified speeches":null],
     ["Paper 1 onset probability (in-sample fit)",finite(r.p_onset)?fmt(100*r.p_onset)+"%":null],
@@ -681,6 +708,7 @@ function irelandStory() {
   ]);
 }
 $("irish-year").onchange=irelandStory;
+$("irish-base").onchange=()=>{irishBase=$("irish-base").value;drawHero();irelandStory();chart();stateGrid();};
 irelandStory();
 $("irish-history").onclick=()=>{$("country").value="IRL";$("series").value="balance";chart();};
 $("irish-rhetoric").onclick=()=>{$("parliament-source").value="annual";parliamentCountries();$("parliament-country").value="IRL";parliamentChart();};
