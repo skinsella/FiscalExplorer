@@ -1,11 +1,32 @@
-# Run from the NormsMeasurement root with Rscript surplus-explorer/build.R.
+# Run Rscript build.R beside the explorer files to rebuild from the snapshot.
+# Run Rscript surplus-explorer/build.R --refresh from NormsMeasurement to refresh.
+args <- commandArgs(trailingOnly = TRUE)
+script_arg <- grep("^--file=", commandArgs(), value = TRUE)
+explorer_dir <- dirname(normalizePath(sub("^--file=", "", script_arg)))
+snapshot <- file.path(explorer_dir, "explorer-data.json")
+
+render <- function() {
+  html <- paste(readLines(file.path(explorer_dir, "page.html"), warn = FALSE), collapse = "\n")
+  js <- readLines(file.path(explorer_dir, "lab.js"), warn = FALSE)
+  payload <- readLines(snapshot, warn = FALSE)
+  parts <- strsplit(html, "<!-- APP -->", fixed = TRUE)[[1]]
+  stopifnot(length(parts) == 2)
+  writeLines(c(parts[1], '<script id="dataset" type="application/json">',
+               payload, "</script>", "<script>", js, "</script>", parts[2]),
+             file.path(explorer_dir, "Fiscal-Surplus-Explorer.html"))
+}
+
+if (!"--refresh" %in% args) {
+  render()
+  quit(save = "no")
+}
+
 library(jsonlite)
 library(data.table)
 base <- "../SurplusPaper/data/expanded_panel.csv"
 archive <- "../SurplusPaper/Analysis/output/baseline_coefficients.csv"
 norms <- "data/augmented_panel_ndi_llm_v2.csv"
-gfs <- "../SurplusPolitics/data/gfs_annual.csv"
-disposition <- "data/surplus_subpanel_with_disposition.csv"
+fiscal <- file.path(explorer_dir, "weo-fiscal.csv")
 read_panel <- function(path) {
   d <- read.csv(path, na.strings = c("", "NA"))
   stopifnot(!anyDuplicated(d[c("iso3c", "year")]))
@@ -14,16 +35,41 @@ read_panel <- function(path) {
 key <- function(d, lag = 0) paste(d$iso3c, d$year - lag)
 d <- read_panel(base)
 n <- read_panel(norms)
-f <- read_panel(gfs)
-s <- read_panel(disposition)
+f <- read_panel(fiscal)
+# The archived panel stored balance in millionths of a percentage point.
+stopifnot(max(abs(d$fiscal_balance), na.rm = TRUE) < 0.001)
+d$fiscal_balance <- d$fiscal_balance * 1e6
+irish_crisis <- with(d, fiscal_balance[iso3c == "IRL" & year == 2010])
+stopifnot(length(irish_crisis) == 1, abs(irish_crisis + 32.1344) < 0.01,
+          max(abs(d$fiscal_balance), na.rm = TRUE) < 100)
+identity <- with(f, revenue_pct_gdp - expenditure_pct_gdp - fiscal_balance_pct_gdp)
+stopifnot(sum(is.finite(identity)) > 1000, max(abs(identity), na.rm = TRUE) <= 0.01,
+          all(f$expenditure_pct_gdp > 0, na.rm = TRUE))
 d$lag_ndi <- n$ndi_llm[match(key(d, 1), key(n))]
 d$ndi_llm <- n$ndi_llm[match(key(d), key(n))]
 d$prior_surplus <- ave(d$surplus, d$iso3c, FUN = function(x) c(0, head(cumsum(x), -1)))
-d$redistribute <- match(s$disposition[match(key(d), key(s))], c("save", "redistribute")) - 1L
-for (v in c("debt_pct_gdp", "revenue_pct_gdp", "expenditure_pct_gdp")) {
-  d[[v]] <- f[[v]][match(key(d), key(f))]
-  d[[paste0("change_", v)]] <- f[[v]][match(key(d, -1), key(f))] - d[[v]]
+# Forward changes serve the walkthrough and lab. Disposition uses the
+# contemporaneous changes from t-1 to t in the original classification rule.
+fields <- c("debt_pct_gdp", "revenue_pct_gdp", "expenditure_pct_gdp")
+with_fiscal <- function(panel) {
+  for (v in c("fiscal_balance_pct_gdp", fields)) {
+    panel[[v]] <- f[[v]][match(key(panel), key(f))]
+    panel[[paste0("change_", v)]] <- f[[v]][match(key(panel, -1), key(f))] - panel[[v]]
+  }
+  panel
 }
+d <- with_fiscal(d)
+past <- match(key(d, 1), key(f))
+delta_debt <- d$debt_pct_gdp - f$debt_pct_gdp[past]
+delta_exp <- d$expenditure_pct_gdp - f$expenditure_pct_gdp[past]
+delta_rev <- d$revenue_pct_gdp - f$revenue_pct_gdp[past]
+eligible <- with(d, state %in% c("S1", "S2p") & next_year == year + 1 &
+                   next_state %in% c("S1", "S2p")) &
+  complete.cases(delta_debt, delta_exp, delta_rev)
+save <- delta_debt <= -0.5 & delta_exp <= 0.5
+redistribute <- !save & (delta_exp >= 0.5 | delta_rev <= -0.5)
+d$redistribute <- ifelse(eligible & (save | redistribute), as.integer(redistribute), NA_integer_)
+ireland_fiscal <- with_fiscal(data.frame(iso3c = "IRL", year = 1990:max(f$year[f$iso3c == "IRL"])))
 
 coefs <- read.csv(archive)
 transitions <- data.frame(id = c("onset", "continue", "collapse"),
@@ -63,7 +109,7 @@ for (v in c("ndi_kw", "nfi_llm", "nci_llm", "norm_bridge_llm", "norm_bridge_kw")
   d[[v]] <- overlap[[v]][match(key(d), key(overlap))]
   d[[paste0("lag_", v)]] <- overlap[[v]][match(key(d, 1), key(overlap))]
 }
-d$gfs_balance <- f$fiscal_balance_pct_gdp[match(key(d), key(f))]
+d$gfs_balance <- d$fiscal_balance_pct_gdp
 d$gfs_prior <- f$fiscal_balance_pct_gdp[match(key(d, 1), key(f))]
 d$gfs_next <- f$fiscal_balance_pct_gdp[match(key(d, -1), key(f))]
 d$next_surplus <- ifelse(d$next_year == d$year + 1 &
@@ -84,14 +130,16 @@ paper_estimates <- read.csv("explorations/paper_hypotheses_estimates.csv")
 archive_tests <- subset(paper_estimates, paper == 3)
 forecast <- read.csv("explorations/paper_hypothesis_4_cv.csv")
 parliament <- list(annual = annual, quarterly = quarterly, broad = broad, office = office,
-                   archive_tests = archive_tests, paper_estimates = subset(paper_estimates, paper %in% 1:2), forecast = forecast, classified = nrow(speech))
-template <- paste(readLines("surplus-explorer/page.html", warn = FALSE), collapse = "\n")
-js <- paste(readLines("surplus-explorer/lab.js", warn = FALSE), collapse = "\n")
-payload <- toJSON(list(rows = d, transitions = transitions, parliament = parliament), dataframe = "rows",
+                   archive_tests = archive_tests, paper_estimates = subset(paper_estimates, paper == 1 | (paper == 2 & grepl("next_change_debt", model))), forecast = forecast, classified = nrow(speech))
+fields_used <- strsplit(paste(
+  "iso3c year fiscal_balance state next_state surplus onset continue collapse p_onset p_continue p_collapse",
+  "next_surplus redistribute structural_fb L1_fri L1_fc L1_gdp L1_gap L1_elec L1_frag L1_trade L1_inf L1_unemp",
+  "prior_surplus ldur lagged_slack lag_debt debt_pct_gdp revenue_pct_gdp expenditure_pct_gdp",
+  "change_debt_pct_gdp change_revenue_pct_gdp change_expenditure_pct_gdp gfs_balance gfs_prior gfs_next",
+  "ndi_kw ndi_llm nfi_llm nci_llm lag_ndi lag_ndi_kw lag_nfi_llm lag_nci_llm lag_norm_bridge_kw lag_norm_bridge_llm"
+), " ", fixed = TRUE)[[1]]
+payload <- toJSON(list(rows = d[fields_used], transitions = transitions, parliament = parliament,
+                       irelandFiscal = ireland_fiscal), dataframe = "rows",
                   na = "null", digits = 12)
-parts <- strsplit(template, "<!-- APP -->", fixed = TRUE)[[1]]
-stopifnot(length(parts) == 2)
-out <- "surplus-explorer/Fiscal-Surplus-Explorer.html"
-writeLines(c(parts[1], '<script id="dataset" type="application/json">',
-             gsub("<", "\\u003c", payload, fixed = TRUE), "</script>",
-             "<script>", js, "</script>", parts[2]), out)
+writeLines(gsub("<", "\\u003c", payload, fixed = TRUE), snapshot)
+render()

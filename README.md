@@ -1,2 +1,22 @@
-# FiscalExplorer
-fiscal explorer
+# Fiscal Surplus Explorer
+
+[Open the live explorer](https://stephenkinsella.net/FiscalExplorer/Fiscal-Surplus-Explorer.html).
+You can also open `Fiscal-Surplus-Explorer.html` locally. The hypothesis lab runs in the browser.
+
+## Rebuild
+
+From the repository root, run `Rscript build.R`. The build joins the HTML template, JavaScript and checked-in data snapshot. It needs base R and works offline.
+
+To refresh the snapshot, use the research workspaces in their original layout and run `Rscript surplus-explorer/build.R --refresh` from NormsMeasurement. This requires the R packages `jsonlite` and `data.table`, and the upstream country-year panel, archived coefficients and parliamentary files referenced in the script.
+
+## Data
+
+The archived Paper 1 panel supplies the model sample, observed states and macro covariates. Its fiscal balance was stored in millionths of a percentage point and is converted to percent of GDP. The displayed probabilities for entry and collapse are fitted in sample.
+
+`weo-fiscal.csv` is a historical extract of the [IMF October 2026 WEO database](https://data.imf.org/Datasets/WEO). It uses general-government net lending or borrowing (`GGXCNL_NGDP`), total revenue (`GGR_NGDP`), total expenditure (`GGX_NGDP`), and gross debt (`GGXWDG_NGDP`), all as percentages of GDP. The extractor honours each series’ latest actual year. To reproduce the extract, pass the official October 2026 workbook and the archived Paper 1 panel to `extract_weo.py`, followed by the output CSV path.
+
+The fiscal walkthrough can show newer Irish observations without extending the estimation sample. WEO ratios also supply the threshold sensitivity tests and the revised live disposition classification. Disposition requires an observed continuing surplus and complete prior-year comparisons. It uses the original half-point thresholds for saving and redistribution. The debt-ratio figure on the Paper 2 card is an archived estimate from the original vintage. It measures an association with debt changes and does not use the legacy expenditure variable as an outcome or regressor.
+
+The discourse data combines the focused classifier for Ireland, New Zealand and Singapore and a separate historical classifier across a broader panel. The page labels these series and their coverage separately.
+
+GitHub Pages serves the built HTML from the root of `main`.
