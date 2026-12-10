@@ -36,11 +36,20 @@ key <- function(d, lag = 0) paste(d$iso3c, d$year - lag)
 d <- read_panel(base)
 n <- read_panel(norms)
 f <- read_panel(fiscal)
-# The archived panel stored balance in millionths of a percentage point.
+# The archived panel stored balance at a different power of ten in each
+# country (1e-6 for most, 1e-9 for 14 countries, 1e-12 for Korea). Recover
+# each country's factor by matching to the WEO balance, then check the fit.
 stopifnot(max(abs(d$fiscal_balance), na.rm = TRUE) < 0.001)
-d$fiscal_balance <- d$fiscal_balance * 1e6
+weo_now <- f$fiscal_balance_pct_gdp[match(key(d), key(f))]
+usable <- is.finite(weo_now) & abs(weo_now) > 0.5 & d$fiscal_balance * weo_now > 0
+scale <- tapply(weo_now[usable] / d$fiscal_balance[usable], d$iso3c[usable], median)
+scale <- 10^round(log10(scale))
+stopifnot(all(d$iso3c %in% names(scale)))
+d$fiscal_balance <- d$fiscal_balance * scale[d$iso3c]
+ratio <- tapply(d$fiscal_balance[usable] / weo_now[usable], d$iso3c[usable], median)
 irish_crisis <- with(d, fiscal_balance[iso3c == "IRL" & year == 2010])
 stopifnot(length(irish_crisis) == 1, abs(irish_crisis + 32.1344) < 0.01,
+          all(ratio > 0.5 & ratio < 1.5),
           max(abs(d$fiscal_balance), na.rm = TRUE) < 100)
 identity <- with(f, revenue_pct_gdp - expenditure_pct_gdp - fiscal_balance_pct_gdp)
 stopifnot(sum(is.finite(identity)) > 1000, max(abs(identity), na.rm = TRUE) <= 0.01,

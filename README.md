@@ -11,7 +11,7 @@ To refresh the snapshot, use the research workspaces in their original layout an
 
 ## Data
 
-The archived Paper 1 panel supplies the model sample, observed states and macro covariates. Its fiscal balance was stored in millionths of a percentage point and is converted to percent of GDP. The displayed probabilities for entry and collapse are fitted in sample.
+The archived Paper 1 panel supplies the model sample, observed states and macro covariates. Its fiscal balance was stored at a different power of ten in different countries (millionths of a percentage point for most, billionths for 14 countries and a further factor of a thousand for Korea). The build recovers each country’s factor by matching the series to the WEO balance and checks the result. The displayed probabilities for entry and collapse are fitted in sample.
 
 `weo-fiscal.csv` is a historical extract of the [IMF October 2026 WEO database](https://data.imf.org/Datasets/WEO). It uses general-government net lending or borrowing (`GGXCNL_NGDP`), total revenue (`GGR_NGDP`), total expenditure (`GGX_NGDP`), and gross debt (`GGXWDG_NGDP`), all as percentages of GDP. The extractor honours each series’ latest actual year. To reproduce the extract, pass the official October 2026 workbook and the archived Paper 1 panel to `extract_weo.py`, followed by the output CSV path.
 

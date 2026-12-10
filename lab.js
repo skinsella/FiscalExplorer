@@ -66,114 +66,197 @@ for (const [id,value] of [["from",first],["to",last]]) {
   Object.assign($(id),{min:first,max:last,value});
 }
 
-function stateGrid() {
-  const table=$("state-grid");
-  const lookup=new Map(rows.map(r=>[r.iso3c+":"+r.year,r.state]));
-  const span=Array.from({length:last-first+1},(_,i)=>first+i);
-  const head=el("tr",null,el("thead",null,table));
-  for (const label of ["Country",...span]) el("th",label,head).scope="col";
-  const body=el("tbody",null,table);
-  for (const [code,label] of countries) {
-    const row=el("tr",null,body);
-    const heading=el("th",null,row);heading.scope="row";
-    const button=el("button",label,heading);
-    button.onclick=()=>{$("country").value=code;chart();$("history").scrollIntoView();};
-    for (const year of span) {
-      const state=lookup.get(code+":"+year);
-      const cell=el("td",({D:"D",S1:"1",S2p:"+"})[state]??"",row);
-      if(state) cell.setAttribute("data-state",state);
-    }
-  }
+const css=getComputedStyle(document.documentElement);
+const C=key=>css.getPropertyValue("--"+key).trim();
+const stateColour=state=>({D:C("deficit"),S1:C("surplus-1"),S2p:C("surplus")})[state]??C("muted");
+const stateName={D:"Deficit",S1:"First-year surplus",S2p:"Established surplus"};
+const FONT='12px "IBM Plex Sans","Segoe UI",system-ui,sans-serif';
+function setupCanvas(canvas) {
+  const {width,height}=canvas.getBoundingClientRect();
+  const dpi=window.devicePixelRatio || 1;
+  canvas.width=Math.round(width*dpi);canvas.height=Math.round(height*dpi);
+  const ctx=canvas.getContext("2d");ctx.scale(dpi,dpi);
+  ctx.font=FONT;ctx.textBaseline="middle";ctx.lineJoin="round";
+  return {ctx,width,height};
+}
+function rule(ctx,xa,ya,xb,yb) {ctx.beginPath();ctx.moveTo(xa,ya);ctx.lineTo(xb,yb);ctx.stroke();}
+function signed(v) {return (v>0?"+":"")+one(v);}
+function keyRow(target,entries) {
+  target.replaceChildren();
+  for(const [label,colour] of entries) el("span",label,target).style.setProperty("--swatch",colour);
 }
 
+// Bar strip of the balance, shared by the hero and the Ireland walkthrough.
+function balanceStrip(canvas,data,{dark=false,selected=null,floor=-16,debt=false}={}) {
+  const {ctx,width,height}=setupCanvas(canvas);
+  const span=data.map(d=>d.year), y0=Math.min(...span), y1=Math.max(...span);
+  const values=data.map(d=>d.balance).filter(finite);
+  const hi=Math.max(4,Math.ceil(Math.max(...values)/2)*2), lo=Math.max(floor,Math.min(-4,Math.floor(Math.min(...values)/2)*2));
+  const left=40, right=debt?46:10, top=14, bottom=height-24;
+  const slot=(width-left-right)/(y1-y0+1);
+  const x=t=>left+slot*(t-y0+.5);
+  const y=v=>top+(bottom-top)*(hi-Math.max(lo,Math.min(hi,v)))/(hi-lo);
+  const ink=dark?"#9fb6c9":C("muted"), grid=dark?"#2b4a66":C("grid");
+  const pos=dark?"#45c2b8":C("surplus"), neg=dark?"#e5789a":C("deficit");
+  ctx.lineWidth=1;
+  for(const v of [hi,0,lo]) {
+    ctx.strokeStyle=v===0?(dark?"#7d97ae":"#9aa9b7"):grid;rule(ctx,left,y(v),width-right,y(v));
+    ctx.fillStyle=ink;ctx.textAlign="right";ctx.fillText(v===0?"0":signed(v).replace(",0","").replace(".0","")+"%",left-6,y(v));
+  }
+  const w=Math.max(2,Math.min(22,slot*.68));
+  if(debt) {
+    const debts=data.filter(d=>finite(d.debt)), top2=Math.ceil(Math.max(...debts.map(d=>d.debt))/50)*50;
+    const yd=v=>bottom-(bottom-top)*v/top2;
+    ctx.strokeStyle=C("a");ctx.lineWidth=1.6;ctx.setLineDash([5,3]);ctx.beginPath();
+    debts.forEach((d,i)=>i?ctx.lineTo(x(d.year),yd(d.debt)):ctx.moveTo(x(d.year),yd(d.debt)));ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle=C("a");ctx.textAlign="left";
+    for(const v of [0,top2/2,top2]) ctx.fillText(v+"%",width-right+6,yd(v));
+  }
+  for(const d of data) {
+    if(!finite(d.balance)) continue;
+    const v=d.balance, X=x(d.year)-w/2;
+    ctx.globalAlpha=selected!==null && d.year!==selected?.5:1;
+    ctx.fillStyle=v>=0?pos:neg;
+    ctx.fillRect(X,Math.min(y(0),y(v)),w,Math.max(1.5,Math.abs(y(v)-y(0))));
+    ctx.globalAlpha=1;
+    if(v<lo) {
+      ctx.strokeStyle=dark?C("navy"):"#fff";ctx.lineWidth=2;
+      rule(ctx,X-1,y(lo)-9,X+w+1,y(lo)-13);rule(ctx,X-1,y(lo)-4,X+w+1,y(lo)-8);
+      ctx.fillStyle=dark?"#fff":C("ink");ctx.textAlign="left";ctx.font="600 "+FONT;
+      ctx.fillText(one(v)+"%",X+w+4,y(lo)-6);ctx.font=FONT;
+    }
+  }
+  if(selected!==null) {
+    const d=data.find(r=>r.year===selected);
+    if(d && finite(d.balance)) {
+      ctx.strokeStyle=C("gilt");ctx.lineWidth=2;
+      const top3=y(Math.max(0,d.balance)), base=y(Math.min(0,d.balance));
+      ctx.strokeRect(x(d.year)-w/2-3,top3-3,w+6,Math.max(1.5,base-top3)+6);
+    }
+  }
+  ctx.fillStyle=ink;ctx.textAlign="center";
+  const every=slot<14?10:5;
+  for(let t=Math.ceil(y0/every)*every;t<=y1;t+=every) ctx.fillText(t,x(t),height-9);
+  if(y1%every) {ctx.fillStyle=dark?"#fff":C("ink");ctx.fillText(y1,x(y1),height-9);}
+  return px=>Math.max(y0,Math.min(y1,Math.floor(y0+(px-left)/slot)));
+}
+
+// Country histories: one balance panel per country, then fitted transition risk.
 function chart() {
   const series=$("series").value, probability="p_"+series, showFit=series!=="balance";
   const selected=[...new Set([$("country").value,$("compare").value].filter(Boolean))];
-  const colours=["#00694f","#a34c1b"];
+  const colours=[C("a"),C("b")];
   const data=selected.map(code=>rows.filter(r=>r.iso3c===code).sort((a,b)=>a.year-b.year));
-  const canvas=$("canvas"),{width,height}=canvas.getBoundingClientRect();
-  const dpi=window.devicePixelRatio || 1;
-  canvas.width=width*dpi;canvas.height=height*dpi;
-  const ctx=canvas.getContext("2d");ctx.scale(dpi,dpi);
+  const canvas=$("canvas");
+  canvas.style.height=(showFit?440:selected.length>1?380:260)+"px";
+  const {ctx,width,height}=setupCanvas(canvas);
+  const left=48,right=14, x=t=>left+(width-left-right)*(t-first+.5)/(last-first+1);
+  const slot=(width-left-right)/(last-first+1), w=Math.max(2,Math.min(16,slot*.66));
   const values=data.flat().map(r=>r.fiscal_balance).filter(finite);
-  const low=Math.floor(Math.min(0,...values)/5)*5-1,high=Math.ceil(Math.max(0,...values)/5)*5+1;
-  const top=30, split=showFit?height*.48:height-27, lower=split+38, bottom=height-33;
-  const x=t=>52+(width-66)*(t-first)/(last-first);
-  const y=v=>top+(split-top)*(high-v)/(high-low);
-  const yp=v=>bottom-(bottom-lower)*v;
-  ctx.font="11px system-ui";ctx.textBaseline="middle";
-  const line=(xa,ya,xb,yb)=>{ctx.beginPath();ctx.moveTo(xa,ya);ctx.lineTo(xb,yb);ctx.stroke();};
-  function guide(v,label) {
-    ctx.strokeStyle="#dbe4de";line(x(first),v,x(last),v);
-    ctx.fillStyle="#52635d";ctx.fillText(label,2,v);
-  }
-  ctx.fillStyle="#52635d";ctx.fillText("Observed balance (% of GDP)",52,12);
-  for(const v of [low,0,high]) guide(y(v),one(v)+"%");
+  const floor=-15, hi=Math.max(4,Math.ceil(Math.max(...values)/4)*4), lo=Math.max(floor,Math.min(-4,Math.floor(Math.min(...values)/4)*4));
+  const fitHeight=showFit?150:0, gap=26;
+  const panel=(height-24-fitHeight-(showFit?gap:0))/data.length;
+  ctx.lineWidth=1;
+  data.forEach((list,i)=>{
+    const top=i*panel+22, bottom=(i+1)*panel-6;
+    const y=v=>top+(bottom-top)*(hi-Math.max(lo,Math.min(hi,v)))/(hi-lo);
+    ctx.font="600 13px "+FONT.split(" ").slice(1).join(" ");ctx.textAlign="left";ctx.fillStyle=colours[i];
+    ctx.fillText(name(selected[i])+", balance % of GDP",left,top-11);ctx.font=FONT;
+    for(const v of [hi,0,lo]) {
+      ctx.strokeStyle=v===0?"#9aa9b7":C("grid");rule(ctx,left,y(v),width-right,y(v));
+      ctx.fillStyle=C("muted");ctx.textAlign="right";ctx.fillText(v?(v>0?"+":"")+v+"%":"0",left-6,y(v));
+    }
+    for(const r of list) {
+      if(!finite(r.fiscal_balance)) continue;
+      const v=r.fiscal_balance, X=x(r.year)-w/2;
+      ctx.fillStyle=stateColour(r.state);
+      ctx.fillRect(X,Math.min(y(0),y(v)),w,Math.max(1.5,Math.abs(y(v)-y(0))));
+      if(v<lo) {
+        ctx.strokeStyle="#fff";ctx.lineWidth=2;rule(ctx,X-1,y(lo)-8,X+w+1,y(lo)-12);ctx.lineWidth=1;
+        const label=one(v)+"%", tw=ctx.measureText(label).width;
+        ctx.fillStyle="#fff";ctx.fillRect(X+w+2,y(lo)-14,tw+6,16);
+        ctx.fillStyle=C("ink");ctx.textAlign="left";ctx.fillText(label,X+w+5,y(lo)-6);
+      }
+    }
+  });
   if(showFit) {
-    ctx.fillStyle="#52635d";ctx.fillText("In-sample fitted probability",52,split+19);
-    for(const v of [0,.5,1]) guide(yp(v),100*v+"%");
-    ctx.strokeStyle="#d1d9d5";ctx.lineWidth=1;
+    const top=height-24-fitHeight+14, bottom=height-40;
+    const yp=v=>bottom-(bottom-top)*v;
+    ctx.font="600 13px "+FONT.split(" ").slice(1).join(" ");ctx.fillStyle=C("ink");ctx.textAlign="left";
+    ctx.fillText("Fitted probability, in sample",left,top-12);ctx.font=FONT;
+    for(const v of [0,.5,1]) {ctx.strokeStyle=C("grid");rule(ctx,left,yp(v),width-right,yp(v));
+      ctx.fillStyle=C("muted");ctx.textAlign="right";ctx.fillText(100*v+"%",left-6,yp(v));}
+    ctx.strokeStyle="#cfd8e1";
     const background=new Map();
     for(const row of rows) {
       if(selected.includes(row.iso3c) || !finite(row[probability])) continue;
       const previous=background.get(row.iso3c);
-      if(previous?.year===row.year-1) line(x(previous.year),yp(previous[probability]),x(row.year),yp(row[probability]));
+      if(previous?.year===row.year-1) rule(ctx,x(previous.year),yp(previous[probability]),x(row.year),yp(row[probability]));
       background.set(row.iso3c,row);
     }
-  }
-  ctx.textAlign="center";ctx.fillStyle="#52635d";
-  for(let t=first;t<=last;t+=width<500?10:5)ctx.fillText(t,x(t),height-9);
-  $("legend").replaceChildren();
-  const bar=Math.max(2,Math.min(8,(x(first+1)-x(first))/data.length-1));
-  data.forEach((list,i)=>{
-    const colour=colours[i];
-    el("span",name(selected[i])+(i?" (dashed / hollow bars)":" (solid / filled bars)"),$("legend")).style.setProperty("--swatch",colour);
-    let previous;
-    for(const r of list) {
-      const xpos=x(r.year)+(data.length===2?(i-.5)*(bar+1):0);
-      if(finite(r.fiscal_balance)) {
-        ctx.fillStyle=ctx.strokeStyle=({D:"#a15c4a",S1:"#528e87",S2p:"#00694f"})[r.state]??"#52635d";
-        const rect=[xpos-bar/2,Math.min(y(0),y(r.fiscal_balance)),bar,Math.max(1,Math.abs(y(r.fiscal_balance)-y(0)))];
-        if(i) ctx.strokeRect(...rect); else ctx.fillRect(...rect);
+    data.forEach((list,i)=>{
+      ctx.strokeStyle=ctx.fillStyle=colours[i];ctx.lineWidth=2.2;
+      let previous=null;
+      for(const r of list) {
+        if(finite(r[probability])) {
+          if(previous?.year===r.year-1) rule(ctx,x(previous.year),yp(previous[probability]),x(r.year),yp(r[probability]));
+          ctx.beginPath();ctx.arc(x(r.year),yp(r[probability]),2.8,0,2*Math.PI);ctx.fill();previous=r;
+        } else previous=null;
+        if(r[series]===1) {ctx.lineWidth=3;rule(ctx,x(r.year),bottom+5+i*7,x(r.year),bottom+10+i*7);ctx.lineWidth=2.2;}
       }
-      if(!showFit) continue;
-      ctx.fillStyle=ctx.strokeStyle=colour;ctx.lineWidth=1.5;
-      if(finite(r[probability])) {
-        if(previous?.year===r.year-1) {
-          ctx.setLineDash(i?[4,3]:[]);
-          line(x(previous.year),yp(previous[probability]),x(r.year),yp(r[probability]));
-          ctx.setLineDash([]);
-        }
-        ctx.beginPath();ctx.arc(x(r.year),yp(r[probability]),2.4,0,2*Math.PI);
-        if(i)ctx.stroke();else ctx.fill();
-        previous=r;
-      } else previous=null;
-      if(r[series]===1) line(xpos,bottom+3,xpos,bottom+9);
-    }
-  });
+    });
+    ctx.lineWidth=1;
+  }
+  ctx.fillStyle=C("muted");ctx.textAlign="center";
+  for(let t=Math.ceil(first/5)*5;t<=last;t+=width<500?10:5) ctx.fillText(t,x(t),height-9);
+  keyRow($("legend"),[...selected.map((code,i)=>[name(code),colours[i]]),
+    ["Deficit",C("deficit")],["First-year surplus",C("surplus-1")],["Established surplus",C("surplus")]]);
   const counts=data.map((list,i)=>{
     const risk=list.filter(r=>finite(r[series]));
-    return name(selected[i])+" observed: "+risk.filter(r=>r[series]===1).length+"/"+risk.length;
+    return name(selected[i])+" observed "+risk.filter(r=>r[series]===1).length+" of "+risk.length;
   });
   $("chart-hover").textContent="";
   canvas.onpointermove=event=>{
-    const year=Math.max(first,Math.min(last,Math.round(first+(event.offsetX-52)/(width-66)*(last-first))));
-    $("chart-hover").textContent=year+" · "+data.map((list,i)=>{
+    const year=Math.max(first,Math.min(last,Math.floor(first+(event.offsetX-left)/slot)));
+    $("chart-hover").textContent=year+". "+data.map((list,i)=>{
       const r=list.find(row=>row.year===year);
-      return name(selected[i])+": "+(finite(r?.fiscal_balance)?one(r.fiscal_balance)+"% of GDP":"missing balance")+
-        (showFit && finite(r?.[probability])?", fit "+one(100*r[probability])+"%":"")+
-        (showFit && r?.[series]===1?", observed event":"");
-    }).join(" · ");
+      return name(selected[i])+" "+(finite(r?.fiscal_balance)?signed(r.fiscal_balance)+"% of GDP, "+(stateName[r.state]||"state unknown").toLowerCase():"no balance recorded")+
+        (showFit && finite(r?.[probability])?", fitted "+one(100*r[probability])+"%":"")+
+        (showFit && r?.[series]===1?", event observed":"");
+    }).join(". ")+".";
   };
   canvas.onpointerleave=()=>{$("chart-hover").textContent="";};
-  const legend="Balance bars are coloured by fiscal state (deficit, first-year surplus, established surplus). ";
-  $("chart-note").textContent=legend+(showFit?
+  const clipped=values.some(v=>v<floor)?" Bars below "+floor+"% are cut short and labelled with their value.":"";
+  $("chart-note").textContent="Bars are coloured by fiscal state."+clipped+(showFit?
     (transitions.find(t=>t.id===series)?.verified?
-      "Grey lines show other countries’ in-sample fits. Ticks mark events between the labelled year and the following year. ":
-      "The archived continuation fit could not be reproduced reliably. Ticks mark observed continuation events. ")+counts.join(" · ")+".":"");
+      " Grey lines show other countries’ in-sample fits. Ticks under the lower panel mark years where the transition happened. ":
+      " The archived continuation fit could not be reproduced reliably, so only observed events are marked. ")+counts.join(". ")+".":"");
   writeTable("chart-table",["Country","Year","Balance (% GDP)","State",...(showFit?["In-sample fit","Observed event"]:[])],
-    data.flat().map(r=>[name(r.iso3c),String(r.year),finite(r.fiscal_balance)?one(r.fiscal_balance):null,r.state,
+    data.flat().map(r=>[name(r.iso3c),String(r.year),finite(r.fiscal_balance)?one(r.fiscal_balance):null,stateName[r.state]??r.state,
       ...(showFit?[finite(r[probability])?one(100*r[probability])+"%":null,r[series]]:[])]));
+}
+
+function stateGrid() {
+  const table=$("state-grid");
+  const lookup=new Map(rows.map(r=>[r.iso3c+":"+r.year,r]));
+  const span=Array.from({length:last-first+1},(_,i)=>first+i);
+  const head=el("tr",null,el("thead",null,table));
+  el("th","",head);
+  for (const year of span) el("th",year%5===0?String(year):"",head).scope="col";
+  const body=el("tbody",null,table);
+  for (const [code,label] of countries) {
+    const row=el("tr",null,body);
+    const heading=el("th",null,row);heading.scope="row";
+    const button=el("button",label,heading);button.type="button";
+    button.onclick=()=>{$("country").value=code;chart();$("history").scrollIntoView();};
+    for (const year of span) {
+      const r=lookup.get(code+":"+year);
+      const cell=el("td","",row);
+      cell.title=label+" "+year+": "+(r?.state?stateName[r.state]+(finite(r.fiscal_balance)?", "+signed(r.fiscal_balance)+"% of GDP":""):"not in panel");
+      if(r?.state) cell.setAttribute("data-state",r.state);
+    }
+  }
+  keyRow($("grid-key"),[["Deficit",C("deficit-tint")],["First-year surplus",C("surplus-1")],["Established surplus",C("surplus")],["Not in panel","#f1f4f7"]]);
 }
 stateGrid();
 for(const id of ["country","compare","series"]) $(id).addEventListener("change",chart);
@@ -334,7 +417,8 @@ function suggest(spec, fit) {
     if(omissions.length) {
       const code=omissions[0].code;
       const scale=binary.has(outcome)?100:1;
-      const detail=el("details",null,target);
+      $("exclusions").replaceChildren();
+      const detail=el("details",null,$("exclusions"));
       el("summary","All single-country exclusions",detail);
       intervalFigure(detail,"Focal estimate with one country excluded",
         [["Full sample",scale*focal.effect,scale*focal.lower,scale*focal.upper],
@@ -456,9 +540,9 @@ writeTable("office-results",["Specification","Coefficient","95% interval","Speec
 writeTable("forecast-results",["Sample","Measure","Penalty","Observations","Countries","Brier gain","95% interval"],
   parliament.forecast.map(r=>[r.sample,r.model,r.penalty,r.n,r.countries,r.brier_gain,fmt(r.lower)+" to "+fmt(r.upper)]));
 const notes = {
-  annual:"Solid green shows the main annual index. Brown shows the alternative classifier. The main index weights each speech’s appropriateness score by its probability of being substantive.",
+  annual:"The solid blue line is the main annual index and the dashed gold line is the alternative classifier. The main index weights each speech’s appropriateness score by its probability of being substantive.",
   quarterly:"Quarterly main index, weighted by substantive speech probability. Breaks indicate missing quarters.",
-  office:"Green shows government and brown shows opposition. These are descriptive annual averages using audited Irish office labels. Singapore has no office-status field.",
+  office:"The solid blue line is government and the dashed gold line is opposition. These are descriptive annual averages using audited Irish office labels. Singapore has no office-status field.",
   broad:"Broad historical LLM discourse index. Its coding and scale differ from the focused three-country classifier."
 };
 function parliamentChart() {
@@ -480,16 +564,16 @@ function parliamentChart() {
   const min=Math.min(...values),max=Math.max(...values),pad=Math.max(.005,(max-min)*.08);
   const lo=Math.max(0,min-pad),hi=Math.min(1,max+pad);
   const y=v=>14+(height-46)*(hi-v)/(hi-lo);
-  ctx.font="12px system-ui";ctx.textBaseline="middle";
+  ctx.font=FONT;ctx.textBaseline="middle";
   const line=(xa,ya,xb,yb)=>{ctx.beginPath();ctx.moveTo(xa,ya);ctx.lineTo(xb,yb);ctx.stroke();};
-  ctx.fillStyle="#e1efe6";
+  ctx.fillStyle=C("surplus-tint");
   for(const row of rows) if(row.iso3c===code && row.surplus===1 && row.year+1>start && row.year<=end) {
     const left=x(Math.max(start,row.year)),right=x(Math.min(end,row.year+1));
     ctx.fillRect(left,14,right-left,height-46);
   }
   if(source==="annual" || source==="quarterly") {
     const sorted=records.filter(r=>finite(r.ndi_ci_low)&&finite(r.ndi_ci_high)).sort((a,b)=>xValue(a)-xValue(b));
-    ctx.fillStyle="#8bbcaf66";
+    ctx.fillStyle=C("a")+"33";
     for(let i=1;i<sorted.length;i++) {
       const a=sorted[i-1],b=sorted[i];
       if(xValue(b)-xValue(a)!==(source==="quarterly"?.25:1))continue;
@@ -499,14 +583,14 @@ function parliamentChart() {
   }
   for(let i=0;i<=4;i++) {
     const v=lo+(hi-lo)*i/4;
-    ctx.strokeStyle="#dbe4de";line(49,y(v),width-17,y(v));
-    ctx.fillStyle="#52635d";ctx.fillText(v.toFixed(2),10,y(v));
+    ctx.strokeStyle=C("grid");line(49,y(v),width-17,y(v));
+    ctx.fillStyle=C("muted");ctx.fillText(v.toFixed(2),10,y(v));
   }
   ctx.textAlign="center";
   const step=Math.max(1,Math.ceil((end-start)/Math.max(3,Math.floor(width/85))));
   for(let t=Math.ceil(start);t<=end;t+=step) ctx.fillText(t,x(t),height-12);
   for (const [i,points] of series.entries()) {
-    ctx.fillStyle=ctx.strokeStyle=["#00694f","#a34c1b"][i];ctx.lineWidth=2;
+    ctx.fillStyle=ctx.strokeStyle=[C("a"),C("b")][i];ctx.lineWidth=2;
     let prev=null;
     ctx.setLineDash(i?[4,3]:[]);
     for(const [t,v] of points.sort((a,b)=>a[0]-b[0])) {
@@ -518,7 +602,9 @@ function parliamentChart() {
   ctx.setLineDash([]);
   const headers=Object.keys(records[0] || {});
   writeTable("parliament-data",headers,records.map(r=>headers.map(k=>r[k]===true?"Yes":r[k]===false?"No":r[k])));
-  $("parliament-note").textContent=notes[source]+" Pale green marks surplus years in the historical panel where available. Solid and dashed lines distinguish series. The main-series ribbon shows the supplied interval where available. The CSV contains every country in the selected dataset.";
+  const labels={annual:["Main index","Alternative classifier"],quarterly:["Main index"],office:["Government","Opposition"],broad:["Broad historical index"]}[source];
+  keyRow($("parliament-key"),[...labels.map((label,i)=>[label,[C("a"),C("b")][i]]),...(source==="annual"||source==="quarterly"?[["Interval",C("a")+"55"]]:[]),["Surplus year",C("surplus-tint")]]);
+  $("parliament-note").textContent=notes[source]+" Pale teal bands mark surplus years in the historical panel where available. The main-series ribbon shows the supplied interval where available. The CSV contains every country in the selected dataset.";
 }
 function parliamentCountries() {
   const current=$("parliament-country").value;
@@ -548,24 +634,38 @@ const irish=irelandFiscal.map(fiscal=>{
 });
 options("irish-year",irish.map(r=>[String(r.year),String(r.year)]));
 $("irish-year").value="2019";
-const timeline=$("irish-timeline");
-const timelineMax=Math.max(...irish.map(r=>Math.abs(r.gfs_balance)).filter(finite));
-for(const r of irish) {
-  const button=el("button",String(r.year),timeline);
-  button.type="button";button.value=String(r.year);
-  const mark=el("span",finite(r.gfs_balance)?one(r.gfs_balance)+"%":"–",button);
-  mark.style.borderBottom=(finite(r.gfs_balance)?2+18*Math.abs(r.gfs_balance)/timelineMax:0)+"px solid "+
-    (r.gfs_balance<0?"#a15c4a":"#00694f");
-  if(finite(r.debt_pct_gdp)) el("small","Debt "+one(r.debt_pct_gdp),button);
-  const ndi=parliament.annual.find(d=>d.iso3c==="IRL"&&d.year===r.year);
-  if(ndi) el("small","NDI "+ndi.ndi.toFixed(2),button);
-  button.onclick=()=>{$("irish-year").value=button.value;irelandStory();};
+const irishSeries=irish.filter(r=>finite(r.gfs_balance)).map(r=>({year:r.year,balance:r.gfs_balance,debt:r.debt_pct_gdp}));
+const pickYear=(canvas,toYear)=>event=>{
+  const year=toYear(event.offsetX);
+  if(!irish.some(r=>r.year===year)) return;
+  $("irish-year").value=String(year);irelandStory();
+};
+function drawIrishStrip() {
+  const toYear=balanceStrip($("irish-strip"),irishSeries,{selected:Number($("irish-year").value),debt:true});
+  $("irish-strip").onclick=pickYear($("irish-strip"),toYear);
+  $("irish-strip").onpointermove=event=>{
+    const r=irishSeries.find(d=>d.year===toYear(event.offsetX));
+    $("irish-strip").title=r?r.year+": balance "+signed(r.balance)+"% of GDP"+(finite(r.debt)?", gross debt "+one(r.debt)+"%":""):"";
+  };
 }
+function drawHero() {
+  const hero=$("hero-stripe");
+  const toYear=balanceStrip(hero,irishSeries,{dark:true});
+  hero.onclick=event=>{pickYear(hero,toYear)(event);$("ireland").scrollIntoView();};
+  hero.onpointermove=event=>{
+    const r=irishSeries.find(d=>d.year===toYear(event.offsetX));
+    $("hero-caption").textContent=r?r.year+". Balance "+signed(r.balance)+"% of GDP"+(finite(r.debt)?", gross debt "+one(r.debt)+"% of GDP":"")+". Select to open this year below.":
+      "Ireland’s general government balance, % of GDP. Select a year to open it below.";
+  };
+}
+keyRow($("irish-key"),[["Surplus",C("surplus")],["Deficit",C("deficit")],["Gross debt, right axis",C("a")],["Selected year",C("gilt")]]);
+new ResizeObserver(drawHero).observe($("hero-stripe"));
+new ResizeObserver(drawIrishStrip).observe($("irish-strip"));
 function irelandStory() {
-  for(const button of timeline.children) button.setAttribute("aria-pressed",String(button.value===$("irish-year").value));
+  drawIrishStrip();
   const r=irish.find(row=>row.year===Number($("irish-year").value));
   const discourse=parliament.annual.find(row=>row.iso3c==="IRL" && row.year===r.year);
-  const ratio=v=>finite(v)?fmt(v)+"% of GDP":null;
+  const ratio=v=>finite(v)?signed(v)+"% of GDP":null;
   const change=v=>finite(v)?one(v)+" percentage points":null;
   writeTable("irish-data",["What to look for","What the records show"],[
     ["Fiscal position in "+r.year,ratio(r.gfs_balance)],
@@ -624,7 +724,6 @@ function intervalFigure(box,caption,points,showZero=true) {
   const span=max-min||1;
   const low=(showZero?Math.min(0,min):min)-span*.03, high=(showZero?Math.max(0,max):max)+span*.03;
   const pos=v=>100*(v-low)/(high-low)+"%";
-  el("div",fmt(low)+(showZero?" · zero reference marked · ":" to ")+fmt(high),figure).className="meta";
   for(const [label,estimate,lower,upper] of points) {
     el("div",label+" "+fmt(estimate)+" ("+fmt(lower)+" to "+fmt(upper)+")",figure);
     const track=el("div",null,figure);track.className="effect-track";
@@ -633,6 +732,10 @@ function intervalFigure(box,caption,points,showZero=true) {
     interval.style.left=pos(lower);interval.style.right=100-parseFloat(pos(upper))+"%";
     el("b",null,track).style.left=pos(estimate);
   }
+  const axis=el("div",null,figure);axis.className="axis";
+  el("span",fmt(low),axis);
+  if(showZero) {const zero=el("span","0",axis);zero.className="zero";zero.style.left=pos(0);}
+  el("span",fmt(high),axis);
 }
 for(const [title,description,href,label,action] of papers) {
   const box=el("article",null,$("paper-cards"));box.className="card";

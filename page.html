@@ -3,26 +3,78 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fiscal Surplus Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--ink:#172a27;--muted:#52635d;--green:#00694f;--line:#cfd9d2;--paper:#f5f7f2}
-*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-header{background:#123b32;color:#fff;padding:clamp(2rem,7vw,5rem) max(5vw,calc((100vw - 1060px)/2))}
-header p{max-width:65ch;color:#e0ede5}h1,h2{font-family:Georgia,serif;font-weight:normal;line-height:1.04;margin:.25em 0 .45em}
-h1{font-size:clamp(2.8rem,8vw,5.5rem)}h2{font-size:clamp(1.75rem,4vw,2.7rem)}h3{margin:1rem 0 .35rem}
-main{width:min(1060px,92vw);margin:2rem auto 4rem}section{margin:0 0 2rem;padding:clamp(1rem,3vw,2rem);background:#fff;border:1px solid var(--line);border-radius:16px;scroll-margin-top:1rem}
-nav,.controls{display:flex;flex-wrap:wrap;gap:.8rem 1.15rem;align-items:end}nav a{color:#fff}a{color:var(--green)}p{margin:.5em 0 .95em}
-.meta,small{color:var(--muted)}header .meta{color:#c3dfcf}label{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;max-width:100%;gap:.25rem;font-size:.92rem;font-weight:650}
-select,input,button{font:inherit;border:1px solid #849990;border-radius:7px;min-width:0;min-height:42px;padding:.4rem .65rem;background:white;color:var(--ink);max-width:100%}input[type=checkbox]{min-height:0}button{cursor:pointer}button.primary{background:var(--green);color:white;border-color:var(--green)}button:hover{filter:brightness(.93)}:focus-visible{outline:3px solid #ce8b31;outline-offset:3px}
-#chart{position:relative;margin:1rem 0 .4rem}canvas{width:100%;height:330px;display:block}.legend{display:flex;gap:1rem;flex-wrap:wrap}.legend span::before{content:'';display:inline-block;width:.65em;height:.65em;margin-right:.45em;background:var(--swatch);border-radius:50%}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr));gap:.8rem}.card{border:1px solid var(--line);padding:.9rem 1rem;border-radius:10px}.card h3{margin:0 0 .4rem;font-size:1rem}.card p{margin:.35rem 0 .6rem}
-details{margin-top:1rem}summary{cursor:pointer;color:var(--green)}.scroll{overflow:auto;max-height:24rem}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:.45rem .65rem;border-bottom:1px solid var(--line);white-space:nowrap}th{position:sticky;top:0;background:#f0f5ef}fieldset{border:0;padding:0;margin:0 0 .85rem;min-width:0}legend{font-weight:650;margin-bottom:.35rem}#question{width:min(100%,48rem)}#result{margin:1rem 0}#result:empty{display:none}.trace{background:#edf5ee;padding:.8rem 1rem;border-radius:9px;overflow-wrap:anywhere}
-figure.evidence{margin:.75rem 0 1rem;font-size:.86rem}figure.evidence figcaption{color:var(--muted);margin-bottom:.4rem}
-.effect-track{height:13px;background:#edf3ee;position:relative;margin:3px 0 9px;border-radius:4px}
-.effect-track i,.effect-track b,.effect-track em{position:absolute;background:var(--green)}
-.effect-track i{height:2px;top:6px}.effect-track b{width:7px;height:7px;border-radius:50%;top:3px;transform:translateX(-50%)}
-.effect-track em{background:#849990;width:1px;height:13px}
-#state-grid{font-size:.77rem}#state-grid th,#state-grid td{padding:.2rem .32rem;text-align:center}#state-grid th:first-child{left:0;z-index:2;text-align:left}#state-grid button{min-height:0;padding:0 .2rem;border:0;background:transparent}#state-grid td[data-state="D"]{background:#f3e4de}#state-grid td[data-state="S1"]{background:#c9e6d9}#state-grid td[data-state="S2p"]{background:#76b59f}
-#irish-timeline{display:flex;gap:.3rem;margin:1rem 0}#irish-timeline button{min-width:3.4rem;display:grid;align-content:space-between;gap:.3rem;font-size:.8rem}#irish-timeline button[aria-pressed="true"]{background:#d7eee3;border-color:var(--green)}#irish-timeline small{white-space:nowrap}#chart-hover{min-height:1.5em}
+:root{color-scheme:light;
+--ink:#13293d;--muted:#56687a;--line:#d6dee6;--grid:#e4eaf0;--paper:#eef2f5;--panel:#ffffff;
+--navy:#13293d;--navy-2:#1c3a55;--surplus:#0e7c7b;--surplus-1:#6cbcb5;--surplus-tint:#d8eeec;
+--deficit:#c0476b;--deficit-tint:#f6dde5;--gilt:#d99a1e;--focus:#d99a1e;
+--a:#1d5f96;--b:#d99a1e;
+--display:"Bricolage Grotesque","Avenir Next","Segoe UI",system-ui,sans-serif;
+--body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html{scroll-behavior:smooth}@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 var(--body);font-variant-numeric:tabular-nums}
+h1,h2,h3{font-family:var(--display);color:var(--navy);letter-spacing:-.01em}
+h1{font-size:clamp(2.6rem,7vw,5rem);font-weight:700;line-height:.98;margin:.15em 0 .3em;color:#fff;letter-spacing:-.03em}
+h2{font-size:clamp(1.6rem,3.4vw,2.3rem);font-weight:650;line-height:1.08;margin:0 0 .5em}
+h3{font-size:1.05rem;font-weight:650;margin:1.2rem 0 .4rem}
+p{margin:.5em 0 .95em;max-width:75ch}a{color:var(--a);text-underline-offset:.18em}
+.meta,small{color:var(--muted);font-size:.92rem}
+header{background:var(--navy);color:#dbe6ef;padding:clamp(2rem,6vw,4.5rem) max(5vw,calc((100vw - 1100px)/2)) 0}
+header .meta{color:#9fb6c9}header p{max-width:60ch;font-size:1.08rem}
+.hero-figure{margin:2rem 0 0;padding:0}
+.hero-figure canvas{height:190px}
+.hero-figure figcaption{color:#9fb6c9;font-size:.85rem;padding:.4rem 0 1.4rem}
+nav{position:sticky;top:0;z-index:10;background:rgba(19,41,61,.96);backdrop-filter:blur(6px);
+ display:flex;gap:.25rem 1.4rem;flex-wrap:wrap;padding:.7rem max(5vw,calc((100vw - 1100px)/2));border-top:1px solid #2b4a66}
+nav a{color:#dbe6ef;text-decoration:none;font-size:.93rem;padding:.15rem 0;border-bottom:2px solid transparent}
+nav a:hover,nav a:focus-visible{border-bottom-color:var(--gilt);color:#fff}
+main{width:min(1100px,92vw);margin:2.2rem auto 4rem}
+section{margin:0 0 1.6rem;padding:clamp(1.1rem,3vw,2.2rem);background:var(--panel);border:1px solid var(--line);border-radius:6px;scroll-margin-top:3.6rem}
+.controls{display:flex;flex-wrap:wrap;gap:.8rem 1.1rem;align-items:end}
+label{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;max-width:100%;gap:.25rem;font-size:.88rem;font-weight:600;color:var(--muted)}
+select,input,button{font:inherit;font-size:.95rem;border:1px solid #b7c4d0;border-radius:4px;min-width:0;min-height:40px;padding:.35rem .65rem;background:#fff;color:var(--ink);max-width:100%}
+input[type=checkbox]{min-height:0;accent-color:var(--surplus)}
+button{cursor:pointer;font-weight:550}button:hover{border-color:var(--navy);background:#f5f8fa}
+button.primary{background:var(--navy);color:#fff;border-color:var(--navy)}button.primary:hover{background:var(--navy-2)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+#chart{position:relative;margin:1rem 0 .4rem}canvas{width:100%;height:330px;display:block}#canvas{height:440px}
+.legend{display:flex;gap:.4rem 1.2rem;flex-wrap:wrap;font-size:.9rem}
+.legend span::before{content:'';display:inline-block;width:.8em;height:.8em;margin-right:.45em;background:var(--swatch);border-radius:2px;vertical-align:-.05em}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:.9rem}
+.card{border:1px solid var(--line);border-top:3px solid var(--navy);padding:1rem 1.1rem;border-radius:4px;background:#fbfcfd;display:flex;flex-direction:column}
+.card h3{margin:0 0 .4rem;font-size:1.02rem}.card p{margin:.3rem 0 .7rem}.card button{margin-top:auto;align-self:flex-start}
+#paper-cards .card{border-top-color:var(--surplus)}#gap-cards .card,#parliament-tests .card{border-top-color:var(--gilt)}
+details{margin-top:1rem}summary{cursor:pointer;color:var(--a);font-weight:550}
+.scroll{overflow:auto;max-height:26rem}
+table{width:100%;border-collapse:collapse;font-size:.93rem}
+th,td{text-align:left;padding:.45rem .65rem;border-bottom:1px solid var(--grid);white-space:nowrap}
+th{position:sticky;top:0;background:#f3f6f9;color:var(--muted);font-weight:600}
+fieldset{border:0;padding:0;margin:0 0 .85rem;min-width:0}legend{font-weight:650;margin-bottom:.35rem}
+#question{width:min(100%,48rem)}#result{margin:1rem 0}#result:empty{display:none}
+.trace{background:#eef4f8;border-left:3px solid var(--a);padding:.7rem 1rem;border-radius:2px;overflow-wrap:anywhere}
+figure.evidence{margin:.75rem 0 1rem;font-size:.85rem}figure.evidence figcaption{color:var(--muted);margin-bottom:.5rem}
+figure.evidence>div:not(.effect-track){margin-top:.35rem}
+.effect-track{height:14px;background:var(--grid);position:relative;margin:3px 0 6px;border-radius:2px}
+.effect-track i,.effect-track b,.effect-track em{position:absolute}
+.effect-track i{height:3px;top:5.5px;background:var(--a)}
+.effect-track b{width:9px;height:9px;border-radius:50%;top:2.5px;transform:translateX(-50%);background:var(--navy);box-shadow:0 0 0 2px #fff}
+.effect-track em{background:var(--deficit);width:2px;height:14px}
+#state-grid{border-collapse:separate;border-spacing:2px;font-size:.75rem;width:auto}
+#state-grid th,#state-grid td{padding:0;border:0;background:none;position:static}
+#state-grid thead th{font-weight:500;color:var(--muted);text-align:left;height:1.2rem;width:20px;overflow:visible}
+#state-grid tbody th{text-align:right;padding-right:.5rem}
+#state-grid button{min-height:0;padding:0;border:0;background:transparent;color:var(--ink);font-size:.8rem;font-weight:500}
+#state-grid button:hover{text-decoration:underline}
+#state-grid td{width:20px;height:16px;border-radius:2px;background:#f1f4f7}
+#state-grid td[data-state="D"]{background:var(--deficit-tint)}#state-grid td[data-state="S1"]{background:var(--surplus-1)}#state-grid td[data-state="S2p"]{background:var(--surplus)}
+.key{display:flex;gap:1.2rem;flex-wrap:wrap;font-size:.88rem;color:var(--muted);margin:.2rem 0 1rem}
+.key span::before{content:'';display:inline-block;width:14px;height:12px;border-radius:2px;margin-right:.4em;vertical-align:-1px;background:var(--swatch)}
+#irish-strip{height:170px;cursor:pointer;margin:1.2rem 0 .3rem}#chart-hover{min-height:1.5em}
+.axis{display:flex;justify-content:space-between;position:relative;color:var(--muted);font-size:.75rem;margin-top:-2px}.axis .zero{position:absolute;transform:translateX(-50%);color:var(--deficit);font-weight:600}
+@media (max-width:600px){nav{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;gap:1rem}nav a{font-size:.85rem}#canvas{height:400px}.hero-figure canvas{height:150px}}
 </style>
 </head>
 <body>
@@ -30,8 +82,10 @@ figure.evidence{margin:.75rem 0 1rem;font-size:.86rem}figure.evidence figcaption
 <p class="meta">Budget surplus research programme</p>
 <h1>Fiscal Surplus Explorer</h1>
 <p>When does a country enter surplus, stay there, or return to deficit? Explore the historical record and test what might explain it.</p>
-<nav aria-label="Sections"><a href="#ireland">Start with Ireland</a><a href="#papers">The four papers</a><a href="#history">Country histories</a><a href="#parliament">Parliamentary rhetoric</a><a href="#gaps">Research gaps</a><a href="#lab">Hypothesis lab</a></nav>
+<figure class="hero-figure"><canvas id="hero-stripe" role="img" aria-label="Irish general government balance as a share of GDP each year since 1990. Select a bar to open that year."></canvas>
+<figcaption id="hero-caption">Ireland’s general government balance, % of GDP. Select a year to open it below.</figcaption></figure>
 </header>
+<nav aria-label="Sections"><a href="#ireland">Ireland</a><a href="#papers">The four papers</a><a href="#overview">Surplus spells</a><a href="#history">Country histories</a><a href="#parliament">Parliamentary rhetoric</a><a href="#gaps">Research gaps</a><a href="#lab">Hypothesis lab</a></nav>
 <main>
 <section id="ireland">
 <h2>What should Ireland do with a surplus?</h2>
@@ -40,17 +94,19 @@ figure.evidence{margin:.75rem 0 1rem;font-size:.86rem}figure.evidence figcaption
 <a id="irish-history" href="#history">Compare with another country</a>
 <a id="irish-rhetoric" href="#parliament">See the Irish rhetoric series</a>
 <button id="irish-test" type="button">Test what predicts next-year surplus</button></div>
-<div id="irish-timeline" class="scroll" aria-label="Select an Irish fiscal year"></div>
+<canvas id="irish-strip" role="img" aria-label="Irish balance and gross debt by year. Select a bar to choose a year."></canvas>
+<div class="key" id="irish-key"></div>
 <div class="scroll"><table id="irish-data"></table></div>
-<p class="meta">Fiscal ratios through the latest IMF-reported actuals come from the October 2026 World Economic Outlook. The Paper 1 panel ends earlier. Timeline labels show the balance and gross debt as percentages of GDP, and NDI where available. Debt-ratio changes alone cannot identify how a surplus was used. Parliamentary discourse comes from the focused Irish classifier.</p>
+<p class="meta">Fiscal ratios through the latest IMF-reported actuals come from the October 2026 World Economic Outlook. The Paper 1 panel ends earlier. Bars show the balance and the line shows gross debt, both as percentages of GDP. Debt-ratio changes alone cannot identify how a surplus was used. Parliamentary discourse comes from the focused Irish classifier.</p>
 </section>
 <section id="papers"><h2>Four papers, one fiscal sequence</h2>
 <div id="paper-cards" class="cards"></div>
 </section>
 <section id="overview">
 <h2>Surplus spells at a glance</h2>
-<p class="meta">D = deficit · 1 = first-year surplus · + = established surplus · blank = unavailable. Select a country to inspect its history.</p>
-<div class="scroll"><table id="state-grid"></table></div>
+<div class="key" id="grid-key"></div>
+<p class="meta">Each square is one country-year in the Paper 1 panel. Hover for the year and state, or select a country to open its history.</p>
+<div class="scroll" style="max-height:none"><table id="state-grid"></table></div>
 </section>
 <section id="history">
 <h2>Country histories</h2><p id="coverage" class="meta"></p>
@@ -78,6 +134,7 @@ figure.evidence{margin:.75rem 0 1rem;font-size:.86rem}figure.evidence figcaption
 <button id="parliament-download" type="button">Download dataset CSV</button>
 </div>
 <canvas id="parliament-chart" role="img" aria-label="Parliamentary discourse over time. Values are in the table below."></canvas>
+<div class="key" id="parliament-key"></div>
 <p id="parliament-note" class="meta"></p>
 <details><summary>View parliamentary observations</summary><div class="scroll"><table id="parliament-data"></table></div></details>
 <details><summary>Archived tests of government versus opposition rhetoric</summary>
@@ -129,10 +186,11 @@ figure.evidence{margin:.75rem 0 1rem;font-size:.86rem}figure.evidence figcaption
 <details><summary>Tests run in this session</summary><div class="scroll"><table id="test-log"></table></div></details>
 <h3>What to test next</h3>
 <div id="followups" class="cards"></div>
+<div id="exclusions"></div>
 </section>
 <section>
 <h2>Data and methods</h2>
-<p>The inherited surplus panel uses adjacent-year transitions. Its surplus definition is fiscal balance of at least zero. The archived fiscal balance has been converted from millionths of a percentage point to percent of GDP. IMF WEO fiscal changes are next year minus the current year, in percentage points. The revised disposition labels use changes from the previous year to the current year, and require complete debt, revenue and expenditure data.</p>
+<p>The inherited surplus panel uses adjacent-year transitions. Its surplus definition is fiscal balance of at least zero. The archived fiscal balance used a different power of ten in different countries. Each country’s series has been rescaled to percent of GDP by matching it to the IMF WEO balance. IMF WEO fiscal changes are next year minus the current year, in percentage points. The revised disposition labels use changes from the previous year to the current year, and require complete debt, revenue and expenditure data.</p>
 <p>The onset and collapse curves use the archived Paper 1 macro cloglog slopes with country intercepts recovered by maximum likelihood. They are in-sample probabilities conditional on the observed fiscal state. Countries with no within-country event variation, and years without complete covariates, have no fitted values. The first-year continuation refit failed the reproduction check, so that view displays observed outcomes only.</p>
 <p>Live tests use complete-case OLS and country-clustered CR1 standard errors with approximate 95% normal intervals. Binary outcomes use linear probability models, reported in percentage points. With a small number of countries, interval coverage can be poor. Estimates are exploratory associations. Interaction coefficients give the change in the predictor slope per unit of the interacting variable.</p>
 <p class="meta">Inputs: SurplusPaper/data/expanded_panel.csv and the archived Paper 1 baseline coefficient table, the NormsMeasurement LLM discourse panel, and the <a href="https://data.imf.org/Datasets/WEO">IMF October 2026 World Economic Outlook</a>. Historical research estimates displayed on the paper cards retain their original vintages. No inputs or user hypotheses leave the browser.</p>
