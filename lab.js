@@ -1,0 +1,680 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const {rows, transitions, parliament} = JSON.parse($("dataset").textContent);
+const years = rows.map(r => r.year);
+const first = Math.min(...years), last = Math.max(...years);
+const codes = [...new Set(rows.map(r => r.iso3c))].sort();
+const countryNames = Object.fromEntries("AUS:Australia AUT:Austria BEL:Belgium CAN:Canada CHE:Switzerland CHL:Chile CZE:Czechia DEU:Germany DNK:Denmark ESP:Spain EST:Estonia FIN:Finland FRA:France GBR:United_Kingdom GRC:Greece HUN:Hungary IRL:Ireland ISL:Iceland ISR:Israel ITA:Italy JPN:Japan KOR:South_Korea LTU:Lithuania LUX:Luxembourg LVA:Latvia MEX:Mexico NLD:Netherlands NOR:Norway NZL:New_Zealand POL:Poland PRT:Portugal SVK:Slovakia SVN:Slovenia SWE:Sweden TUR:Türkiye USA:United_States".split(" ").map(pair => pair.replaceAll("_", " ").split(":")));
+const name = code => countryNames[code] || code;
+const outcomes = {
+  next_surplus:"Next-year surplus", ndi_kw:"Keyword discourse index",
+  nfi_llm:"LLM IMF surveillance language index", nci_llm:"LLM compliance index",
+  onset:"Surplus entry", continue:"First-year continuation", collapse:"Established-surplus collapse",
+  redistribute:"Redistribute versus save (archive)", fiscal_balance:"Fiscal balance (% GDP)",
+  ndi_llm:"LLM discourse index", change_debt_pct_gdp:"Next-year debt ratio change",
+  change_revenue_pct_gdp:"Next-year revenue ratio change",
+  change_expenditure_pct_gdp:"Next-year expenditure ratio change"
+};
+const predictors = {
+  lag_ndi:"Prior-year LLM discourse index", lag_ndi_kw:"Prior-year keyword discourse index",
+  lag_nfi_llm:"Prior-year LLM IMF surveillance language index", lag_nci_llm:"Prior-year LLM compliance index",
+  lag_norm_bridge_kw:"Prior-year keyword composite norms measure",
+  lag_norm_bridge_llm:"Prior-year LLM composite norms measure",
+  lag_debt:"Prior-year debt ratio (pp of GDP)", lagged_slack:"Prior-year output gap below −2 pp",
+   L1_fri:"Prior-year fiscal rule index",
+  L1_fc:"Prior-year fiscal council indicator", L1_gdp:"Prior-year GDP growth (pp)",
+  L1_gap:"Prior-year output gap (pp)", structural_fb:"Structural fiscal balance (pp of GDP)",
+  fiscal_balance:"Fiscal balance (pp of GDP)", prior_surplus:"Prior surplus years in panel",
+  ldur:"Log(1 + established-surplus duration)", L1_elec:"Prior-year election indicator",
+  L1_frag:"Prior-year party fragmentation", L1_trade:"Prior-year trade openness (pp)",
+  debt_pct_gdp:"Debt ratio (pp of GDP)", L1_inf:"Prior-year inflation (pp)",
+  L1_unemp:"Prior-year unemployment rate (pp)"
+};
+const binary = new Set(["onset","continue","collapse","redistribute","next_surplus"]);
+const gaps = [
+  ["Surplus onset","Do fiscal institutions predict entry into surplus after the macroeconomic cycle is accounted for?","onset","L1_fri"],
+  ["First-year continuation","Do fiscal rules help turn a one-year surplus into a sustained spell?","continue","L1_fri"],
+  ["Collapse and duration dependence","Does collapse risk vary with time already spent in surplus?","collapse","ldur"],
+  ["Fiscal norms versus rules","Does the association between prior rhetoric and collapse vary with fiscal rules?","collapse","lag_ndi","L1_fri"],
+  ["Surplus disposition","Does greater structural fiscal room shift the observed choice between saving and redistribution?","redistribute","structural_fb"],
+  ["Distinct surplus regimes","Does prior surplus experience predict stronger fiscal discourse? This tests feedback. Establishing distinct regimes needs a separate model.","ndi_llm","prior_surplus"]
+];
+const finite = Number.isFinite;
+const fmt = x => Number(x).toLocaleString("en-IE",{maximumSignificantDigits:4});
+function el(tag, text, parent) {
+  const node = document.createElement(tag);
+  if (text !== null) node.textContent = text;
+  if (parent) parent.append(node);
+  return node;
+}
+function options(id, entries) {
+  for (const [value, label] of entries) $(id).add(new Option(label, value));
+}
+const countries = codes.map(c => [c,name(c)]).sort((a,b) => a[1].localeCompare(b[1]));
+options("country",countries);
+options("compare",[["","None"], ...countries]);
+options("outcome",Object.entries(outcomes));
+options("predictor",Object.entries(predictors));
+options("interaction",[["","None"], ...Object.entries(predictors)]);
+$("country").value = "IRL";
+$("compare").value = "SWE";
+$("coverage").textContent = rows.length.toLocaleString("en-IE") + " country-years · " +
+  codes.length + " countries · " + first + "–" + last;
+for (const [id,value] of [["from",first],["to",last]]) {
+  Object.assign($(id),{min:first,max:last,value});
+}
+
+function chart() {
+  const series = $("series").value;
+  const balance = series === "balance", probability = "p_" + series;
+  const selected = [...new Set([$("country").value,$("compare").value].filter(Boolean))];
+  const colours = ["#00694f","#a34c1b"];
+  const data = selected.map(code => rows.filter(r => r.iso3c === code).sort((a,b) => a.year-b.year));
+  const canvas = $("canvas"), {width,height} = canvas.getBoundingClientRect();
+  const dpi = window.devicePixelRatio || 1;
+  canvas.width = width*dpi; canvas.height = height*dpi;
+  const ctx = canvas.getContext("2d"); ctx.scale(dpi,dpi);
+  const values = data.flat().map(r => r.fiscal_balance).filter(finite);
+  const low = balance ? Math.floor(Math.min(0,...values))-1 : 0;
+  const high = balance ? Math.ceil(Math.max(0,...values))+1 : 1;
+  const x = t => 55+(width-70)*(t-first)/(last-first);
+  const y = v => 14+(height-47)*(high-v)/(high-low);
+  ctx.font = "12px system-ui"; ctx.textBaseline = "middle";
+  const line = (xa,ya,xb,yb) => {ctx.beginPath();ctx.moveTo(xa,ya);ctx.lineTo(xb,yb);ctx.stroke();};
+  for(let i=0;i<=4;i++) {
+    const v = low+(high-low)*i/4;
+    ctx.strokeStyle="#dbe4de"; line(x(first),y(v),x(last),y(v));
+    ctx.fillStyle="#52635d"; ctx.fillText(fmt(balance ? v : 100*v)+"%",4,y(v));
+  }
+  ctx.textAlign="center";
+  const step = width < 500 ? 10 : 5;
+  for(let t=first;t<=last;t+=step) ctx.fillText(t,x(t),height-12);
+  if(balance) {ctx.strokeStyle="#849990";line(x(first),y(0),x(last),y(0));}
+  $("legend").replaceChildren();
+  data.forEach((list,i) => {
+    const colour = colours[i];
+    el("span",name(selected[i]),$("legend")).style.setProperty("--swatch",colour);
+    ctx.strokeStyle=colour; ctx.fillStyle=colour;ctx.lineWidth=2;
+    let previous;
+    for(const r of list) {
+      const value = balance ? r.fiscal_balance : r[probability];
+      if(finite(value)) {
+        if(previous && previous.year+1===r.year) line(x(previous.year), y(previous.value),x(r.year),y(value));
+        ctx.beginPath();ctx.arc(x(r.year),y(value),3,0,2*Math.PI);ctx.fill();
+        previous = {year:r.year,value};
+      } else previous = null;
+      if(!balance && finite(r[series])) {
+        ctx.strokeRect(x(r.year)+(i ? 2 : -7),y(r[series])-3,5,5);
+      }
+    }
+  });
+  const n = data.flat().filter(r => finite(r[probability])).length;
+  const counts = balance ? "" : " " + data.map((list,i) => {
+    const risk=list.filter(r=>finite(r[series]));
+    return name(selected[i])+" observed: "+risk.filter(r=>r[series]===1).length+"/"+risk.length;
+  }).join(" · ") + ".";
+  $("chart-note").textContent = balance ? "Fiscal balance as a percentage of GDP." :
+    !transitions.find(t => t.id===series).verified ?
+      "Squares show observed events (100%) and non-events (0%). The archived continuation fit could not be reproduced reliably." :
+      n ? "Filled dots show fitted probabilities. Squares show observed events (100%) and non-events (0%). Year t on the chart refers to the transition from t to t+1." :
+      "No fitted probabilities for the selected countries. Squares show observed transitions where available.";
+  $("chart-note").textContent += counts;
+  const table = $("chart-table");
+  table.replaceChildren();
+  const head = el("tr",null,el("thead",null,table));
+  for (const h of (balance ? ["Country","Year","Balance (% GDP)"] : ["Country","Year","Fitted probability","Observed event"]))
+    el("th",h,head).scope = "col";
+  const body = el("tbody",null,table);
+  for (const r of data.flat()) {
+    const tr = el("tr",null,body);
+    const cols = balance ? [r.fiscal_balance] : [finite(r[probability]) ? fmt(100*r[probability])+"%" : null,r[series]];
+    for (const v of [name(r.iso3c),r.year,...cols]) el("td",v ?? "Unavailable",tr);
+  }
+}
+for(const id of ["country","compare","series"]) $(id).addEventListener("change",chart);
+new ResizeObserver(chart).observe($("chart"));
+$("download").onclick = () => {
+  downloadCsv(rows,"fiscal-surplus-country-year.csv");
+};
+function downloadCsv(records, filename) {
+  const headers = Object.keys(records[0]);
+  const cell = v => v == null ? "" : '"' + String(v).replaceAll('"','""') + '"';
+  const csv = [headers.join(","),...records.map(r => headers.map(k => cell(r[k])).join(","))].join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  const link = el("a",null,document.body);
+  Object.assign(link,{href:url,download:filename});
+  link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url),1000);
+}
+
+function average(values) {return values.reduce((a,b)=>a+b,0)/values.length;}
+function dot(a,b) {return a.reduce((sum,v,i) => sum+v*b[i],0);}
+function inverse(matrix) {
+  const n = matrix.length;
+  const a = matrix.map((row,i) => [...row,...Array.from({length:n},(_,j)=>Number(i===j))]);
+  for(let i=0;i<n;i++) {
+    let pivot=i;
+    for(let j=i+1;j<n;j++) if(Math.abs(a[j][i])>Math.abs(a[pivot][i])) pivot=j;
+    if(Math.abs(a[pivot][i])<1e-8) throw Error("Some terms are collinear or have no variation in this sample.");
+    [a[i],a[pivot]]=[a[pivot],a[i]];
+    const scale=a[i][i]; a[i]=a[i].map(v=>v/scale);
+    for(let j=0;j<n;j++) if(j!==i) {
+      const factor=a[j][i]; a[j]=a[j].map((v,k)=>v-factor*a[i][k]);
+    }
+  }
+  return a.map(row=>row.slice(n));
+}
+function modelSample(data, spec) {
+  const {outcome,predictor,interaction,adjust,within,from,to} = spec;
+  if(outcome===predictor || outcome===interaction || predictor===interaction)
+    throw Error("Choose different variables for the outcome, predictor and interaction.");
+  if(!Number.isInteger(from) || !Number.isInteger(to) || from>to)
+    throw Error("Enter a valid year range.");
+  const vars = [predictor,...(interaction?[interaction]:[])];
+  if(adjust) for(const key of ["L1_gdp","L1_gap"]) if(!vars.includes(key)) vars.push(key);
+  const groups = new Map();
+  for(const r of data) {
+    if(r.iso3c===spec.exclude || r.year<from || r.year>to || ![outcome,...vars].every(k=>finite(r[k]))) continue;
+    if(!groups.has(r.iso3c)) groups.set(r.iso3c,[]);
+    const row = vars.map(k=>r[k]);
+    if(interaction) row.push(r[predictor]*r[interaction]);
+    groups.get(r.iso3c).push({x:row,y:r[outcome],key:r.iso3c+":"+r.year,record:r});
+  }
+  if(within) for(const [code,group] of groups) if(group.length<2) groups.delete(code);
+  return {groups,vars};
+}
+function estimate(data, spec) {
+  const {outcome,predictor,interaction,within}=spec;
+  const {groups,vars}=modelSample(data,spec);
+  const sample=[...groups.values()].flat(), n=sample.length, g=groups.size;
+  if(n<15 || g<5) throw Error("Only "+n+" complete observations across "+g+" countries. This specification needs at least 15 observations and five countries.");
+  const events=binary.has(outcome)?sample.reduce((s,r)=>s+r.y,0):null;
+  if(events!==null && (events<5 || n-events<5))
+    throw Error("The sample needs at least five events and five non-events. Found "+events+" events in "+n+" observations.");
+  const k=sample[0].x.length;
+  const centres=Array.from({length:k},(_,j)=>average(sample.map(r=>r.x[j])));
+  const scales=centres.map((m,j)=>Math.sqrt(average(sample.map(r=>(r.x[j]-m)**2))));
+  if(scales.some(s=>!finite(s)||s===0)) throw Error("At least one term is constant in the selected sample.");
+  const fullK=k+(within?g:1);
+  if(n<=fullK) throw Error("The specification has insufficient residual degrees of freedom.");
+  const transformed = [...groups.values()].map(group=>{
+    const means=within?centres.map((_,j)=>average(group.map(r=>r.x[j]))):centres;
+    const meanY=within?average(group.map(r=>r.y)):0;
+    return group.map(r=>{
+      const x=r.x.map((v,j)=>(v-means[j])/scales[j]);
+      return {x:within?x:[...x,1],y:r.y-meanY};
+    });
+  });
+  const all=transformed.flat(), p=all[0].x.length;
+  const columns=Array.from({length:p},(_,j)=>all.map(r=>r.x[j]));
+  const bread=inverse(columns.map(a=>columns.map(b=>dot(a,b))));
+  const xy=columns.map(a=>dot(a,all.map(r=>r.y)));
+  const beta=bread.map(a=>dot(a,xy));
+  const correction=g/(g-1)*(n-1)/(n-fullK);
+  const scores=transformed.map(group=>{
+    const out=Array(p).fill(0);
+    for(const r of group) {
+      const residual=r.y-dot(r.x,beta);
+      r.x.forEach((v,j)=>{out[j]+=v*residual;});
+    }
+    return out;
+  });
+  const terms=[...vars,...(interaction?[predictor+" × "+interaction]:[])];
+  const results=terms.map((term,j)=>{
+    const effect=beta[j]/scales[j];
+    const se=Math.sqrt(correction*scores.reduce((a,s)=>a+dot(bread[j],s)**2,0))/scales[j];
+    return {term,effect,se,lower:effect-1.96*se,upper:effect+1.96*se};
+  });
+  return {results,n,g,events,sample:sample.map(r=>r.record)};
+}
+function loadTest(question,outcome,predictor,interaction="",overrides={}) {
+  for(const [id,value] of Object.entries({question,outcome,predictor,interaction,...overrides})) {
+    if($(id).type==="checkbox") $(id).checked=value;
+    else $(id).value=value;
+  }
+  run();
+  $("lab").scrollIntoView();
+}
+function card(parent,title,description,action) {
+  const box=el("article",null,parent);box.className="card";
+  el("h3",title,box);el("p",description,box);
+  if(action) {
+    const button=el("button","Load and run",box);
+    button.type="button";button.onclick=action;
+  }
+}
+for(const [title,question,outcome,predictor,interaction] of gaps)
+  card($("gap-cards"),title,question,()=>loadTest(question,outcome,predictor,interaction,
+    {from:first,to:last,adjust:true,within:true}));
+function readSpec() {
+  return {
+    outcome:$("outcome").value,predictor:$("predictor").value,
+    interaction:$("interaction").value,from:Number($("from").value),to:Number($("to").value),
+    adjust:$("adjust").checked,within:$("within").checked
+  };
+}
+function suggest(spec, fit) {
+  const target=$("followups");
+  target.replaceChildren();
+  const {outcome,predictor,interaction,within,from,to}=spec;
+  const x=predictors[predictor], y=outcomes[outcome];
+  const focal=fit?.results[interaction ? fit.results.length-1 : 0];
+  const precise=focal && focal.lower*focal.upper>0;
+  const pair=interaction ? x+" × "+predictors[interaction] : x;
+  const effect = !focal ? "" : precise ?
+    "The interval for "+pair+" excludes zero in this specification. " :
+    "The interval for "+pair+" spans zero in this specification. ";
+  card(target,within?"Between-country sensitivity":"Within-country sensitivity",
+    effect+(within ? "Does the pattern also appear when comparing across countries?" :
+      "Does the pattern survive adjustment for stable country differences?"),
+    ()=>loadTest("Does the estimate for "+pair+" depend on country fixed effects?",outcome,predictor,interaction,{within:!within}));
+  if(fit && fit.g>=8) {
+    const omissions=[...new Set(fit.sample.map(r=>r.iso3c))].flatMap(code=>{
+      try {
+        const omitted=estimate(rows,{...spec,exclude:code});
+        const term=omitted.results[interaction ? omitted.results.length-1 : 0];
+        return [{code,change:Math.abs(term.effect-focal.effect)}];
+      } catch {return [];}
+    }).sort((a,b)=>b.change-a.change);
+    if(omissions.length) {
+      const code=omissions[0].code;
+      card(target,"Most influential country in this test",
+        "Among estimable single-country exclusions, dropping "+name(code)+" moves the focal estimate furthest.",
+        ()=>{
+          $("pin").onclick();
+          $("robust-change").value="drop";
+          robustControls();
+          $("robust-choice").value=code;
+          $("common").checked=false;
+          $("compare-test").onclick();
+          $("comparison").scrollIntoView();
+        });
+    }
+  }
+  if(predictor==="lag_ndi" && binary.has(outcome)) {
+    const alternative=outcome==="onset"?"collapse":"onset";
+    card(target,"Does rhetoric work at a different stage?",
+      "Test "+outcomes[alternative].toLowerCase()+" as an alternative outcome for prior-year fiscal discourse.",
+      ()=>loadTest("Does prior discourse predict "+outcomes[alternative].toLowerCase()+"?",alternative,predictor));
+    card(target,"Does experience shape rhetoric?",
+      "Test whether accumulated surplus experience predicts the current discourse index.",
+      ()=>loadTest("Does past surplus experience predict fiscal discourse?","ndi_llm","prior_surplus"));
+  } else {
+    const moderator=predictor==="L1_gap"?"L1_fri":"L1_gap";
+    if(interaction!==moderator && outcome!==moderator)
+      card(target,"Does the relationship depend on context?",
+        "Test whether the "+x.toLowerCase()+" slope varies with "+predictors[moderator].toLowerCase()+".",
+        ()=>loadTest("Does "+predictors[moderator].toLowerCase()+" change the slope?",outcome,predictor,moderator));
+  }
+  if(to-from>=10) {
+    const midpoint=Math.floor((from+to)/2);
+    const start=precise?midpoint+1:from, end=precise?to:midpoint;
+    card(target,"Period sensitivity",
+      "Re-estimate in "+start+"–"+end+" to check whether the pattern depends on the years sampled.",
+      ()=>loadTest("Does the association with "+y.toLowerCase()+" persist in "+start+"–"+end+"?",outcome,predictor,interaction,{from:start,to:end}));
+  }
+}
+function run() {
+  const spec=readSpec(), result=$("result");
+  result.replaceChildren();
+  let fit;
+  try {
+    fit=estimate(rows,spec);
+    const title=$("question").value.trim();
+    if(title) el("h3",title,result);
+    const controls=spec.adjust ? "lagged growth and output gap included" : "no growth or output-gap adjustment";
+    const units=binary.has(spec.outcome) ? "percentage points of probability" : "outcome units";
+    el("p",outcomes[spec.outcome]+" · "+spec.from+"–"+spec.to+" · "+
+      (spec.within?"country fixed effects":"pooled OLS")+" · "+controls,result).className="trace";
+    const count=el("p",fit.n+" observations across "+fit.g+" countries"+
+      (fit.events===null?".":", including "+fit.events+" events.")+
+      " Estimates and intervals are in "+units+" per unit of the term.",result);
+    count.className="meta";
+    const table=el("table",null,el("div",null,result));
+    table.parentElement.className="scroll";
+    const head=el("tr",null,el("thead",null,table));
+    for(const label of ["Term","Estimate","Clustered SE","95% interval"]) el("th",label,head).scope="col";
+    const body=el("tbody",null,table), scale=binary.has(spec.outcome)?100:1;
+    for(const r of fit.results) {
+      const row=el("tr",null,body);
+      for(const value of [r.term,fmt(scale*r.effect),fmt(scale*r.se),
+        fmt(scale*r.lower)+" to "+fmt(scale*r.upper)]) el("td",value,row);
+    }
+    if(fit.g<20) el("p","Inference is fragile with "+fit.g+" country clusters.",result).className="meta";
+  } catch(error) {
+    el("p",error.message,result).className="trace";
+  }
+  suggest(spec,fit);
+}
+$("test").onsubmit=event=>{event.preventDefault();run();};
+$("outcome").value="collapse";
+$("predictor").value="ldur";
+run();
+
+const parliamentaryTests = [
+  ["Rhetoric and fiscal stress","Does the discourse index rise after an output gap below −2 percentage points? The threshold measures cyclical stress.","ndi_llm","lagged_slack"],
+  ["Fiscal councils and rhetoric","Does the prior presence of a fiscal council predict how parliament frames fiscal choices?","ndi_llm","L1_fc"],
+  ["Domestic and external norms","Does IMF surveillance language in the prior year predict domestic fiscal rhetoric?","ndi_llm","lag_nfi_llm"],
+  ["Norms and the cycle","Does lagged fiscal discourse predict collapse differently when the lagged output gap is higher?","collapse","lag_ndi","L1_gap"],
+  ["Discourse and continued surplus","Does earlier rhetoric predict first-year continuation? The live test uses observed continuation outcomes.","continue","lag_ndi"],
+  ["Norms, rules and disposition","Does the relationship between the composite norms measure and redistribution depend on rule strength?","redistribute","lag_norm_bridge_llm","L1_fri"],
+  ["Next-year surplus","Does the composite norms measure predict next-year surplus? The archived out-of-country test is shown above.","next_surplus","lag_norm_bridge_llm"],
+  ["Keyword versus LLM measurement","Does a keyword-based discourse measure predict collapse? The complete-case sample may differ from the LLM test.","collapse","lag_ndi_kw"]
+];
+for (const [title,question,outcome,predictor,interaction] of parliamentaryTests)
+  card($("parliament-tests"),title,question,()=>loadTest(question,outcome,predictor,interaction,
+    {from:first,to:last,adjust:true,within:true}));
+
+function writeTable(target,headers,records) {
+  const table=typeof target==="string"?$(target):target;
+  table.replaceChildren();
+  const head=el("tr",null,el("thead",null,table));
+  for (const label of headers) el("th",label,head).scope="col";
+  const body=el("tbody",null,table);
+  for (const record of records) {
+    const row=el("tr",null,body);
+    for (const value of record) el("td",finite(value)?fmt(value):value ?? "Unavailable",row);
+  }
+}
+$("speech-coverage").textContent=parliament.classified.toLocaleString("en-IE")+" classified speeches underpin the focused Ireland, New Zealand and Singapore datasets. The broader series uses a separate coding method and country sample.";
+writeTable("office-results",["Specification","Coefficient","95% interval","Speeches","Year clusters"],
+  parliament.archive_tests.map(r=>[r.model,r.estimate,fmt(r.lower)+" to "+fmt(r.upper),r.n,r.clusters]));
+writeTable("forecast-results",["Sample","Measure","Penalty","Observations","Countries","Brier gain","95% interval"],
+  parliament.forecast.map(r=>[r.sample,r.model,r.penalty,r.n,r.countries,r.brier_gain,fmt(r.lower)+" to "+fmt(r.upper)]));
+const notes = {
+  annual:"Solid green shows the main annual index. Brown shows the alternative classifier. The main index weights each speech’s appropriateness score by its probability of being substantive.",
+  quarterly:"Quarterly main index, weighted by substantive speech probability. Breaks indicate missing quarters.",
+  office:"Green shows government and brown shows opposition. These are descriptive annual averages using audited Irish office labels. Singapore has no office-status field.",
+  broad:"Broad historical LLM discourse index. Its coding and scale differ from the focused three-country classifier."
+};
+function parliamentChart() {
+  const source=$("parliament-source").value, code=$("parliament-country").value;
+  const records=parliament[source].filter(r=>r.iso3c===code);
+  const xValue=r=>source==="quarterly"?Number(r.quarter.slice(0,4))+(Number(r.quarter.at(-1))-1)/4:r.year;
+  const series=source==="office"?
+    ["Government","Opposition"].map(status=>records.filter(r=>r.status===status).map(r=>[xValue(r),r.ndi])) :
+    [records.map(r=>[xValue(r),source==="broad"?r.ndi_llm:r.ndi])];
+  if(source==="annual") series.push(records.map(r=>[xValue(r),r.ndi_external]));
+  const canvas=$("parliament-chart"), {width,height}=canvas.getBoundingClientRect();
+  const dpi=window.devicePixelRatio || 1;
+  canvas.width=width*dpi;canvas.height=height*dpi;
+  const ctx=canvas.getContext("2d");ctx.scale(dpi,dpi);
+  const times=records.map(xValue), start=Math.min(...times), end=Math.max(...times);
+  const x=t=>49+(width-66)*(t-start)/Math.max(end-start,1);
+  const y=v=>14+(height-46)*(1-v);
+  ctx.font="12px system-ui";ctx.textBaseline="middle";
+  const line=(xa,ya,xb,yb)=>{ctx.beginPath();ctx.moveTo(xa,ya);ctx.lineTo(xb,yb);ctx.stroke();};
+  for(let i=0;i<=4;i++) {
+    ctx.strokeStyle="#dbe4de";line(49,y(i/4),width-17,y(i/4));
+    ctx.fillStyle="#52635d";ctx.fillText(String(i/4),10,y(i/4));
+  }
+  ctx.textAlign="center";
+  const step=Math.max(1,Math.ceil((end-start)/Math.max(3,Math.floor(width/85))));
+  for(let t=Math.ceil(start);t<=end;t+=step) ctx.fillText(t,x(t),height-12);
+  for (const [i,points] of series.entries()) {
+    ctx.fillStyle=ctx.strokeStyle=["#00694f","#a34c1b"][i];ctx.lineWidth=2;
+    let prev=null;
+    for(const [t,v] of points.sort((a,b)=>a[0]-b[0])) {
+      if(!finite(v)){prev=null;continue;}
+      if(prev && t-prev[0]===(source==="quarterly"?0.25:1)) line(x(prev[0]),y(prev[1]),x(t),y(v));
+      ctx.beginPath();ctx.arc(x(t),y(v),3,0,2*Math.PI);ctx.fill();prev=[t,v];
+    }
+  }
+  const headers=Object.keys(records[0] || {});
+  writeTable("parliament-data",headers,records.map(r=>headers.map(k=>r[k]===true?"Yes":r[k]===false?"No":r[k])));
+  $("parliament-note").textContent=notes[source]+" The CSV contains every country in the selected dataset.";
+}
+function parliamentCountries() {
+  const current=$("parliament-country").value;
+  const available=[...new Set(parliament[$("parliament-source").value].map(r=>r.iso3c))];
+  $("parliament-country").replaceChildren();
+  options("parliament-country",available.map(c=>[c,c==="SGP"?"Singapore":name(c)]).sort((a,b)=>a[1].localeCompare(b[1])));
+  $("parliament-country").value=available.includes(current)?current:available.includes("IRL")?"IRL":available[0];
+  parliamentChart();
+}
+$("parliament-source").onchange=parliamentCountries;
+$("parliament-country").onchange=parliamentChart;
+$("parliament-download").onclick=()=>{
+  const source=$("parliament-source").value;
+  downloadCsv(parliament[source],"parliamentary-rhetoric-"+source+".csv");
+};
+parliamentCountries();
+new ResizeObserver(parliamentChart).observe($("parliament-chart"));
+
+const nextQuestion="Does the prior discourse index predict next-year surplus?";
+const openNext=()=>loadTest(nextQuestion,"next_surplus","lag_ndi","",{from:first,to:last,adjust:true,within:true});
+$("irish-test").onclick=openNext;
+const irish=rows.filter(r=>r.iso3c==="IRL").sort((a,b)=>a.year-b.year);
+options("irish-year",irish.map(r=>[String(r.year),String(r.year)]));
+$("irish-year").value="2019";
+function irelandStory() {
+  const r=irish.find(row=>row.year===Number($("irish-year").value));
+  const discourse=parliament.annual.find(row=>row.iso3c==="IRL" && row.year===r.year);
+  const ratio=v=>finite(v)?fmt(v)+"% of GDP":null;
+  const change=v=>finite(v)?fmt(v)+" percentage points":null;
+  writeTable("irish-data",["What to look for","What the records show"],[
+    ["Fiscal position in "+r.year,ratio(r.gfs_balance)],
+    ["Fiscal position in "+(r.year+1),ratio(r.gfs_next)],
+    ["Change in debt ratio by "+(r.year+1),change(r.change_debt_pct_gdp)],
+    ["Change in expenditure ratio by "+(r.year+1),change(r.change_expenditure_pct_gdp)],
+    ["Change in revenue ratio by "+(r.year+1),change(r.change_revenue_pct_gdp)],
+    ["Archived disposition coding",r.redistribute===0?"Save":r.redistribute===1?"Redistribute":null],
+    ["Parliamentary discourse",discourse?fmt(discourse.ndi)+" across "+discourse.speeches.toLocaleString("en-IE")+" classified speeches":null],
+    ["Paper 1 onset probability",finite(r.p_onset)?fmt(100*r.p_onset)+"%":null],
+    ["Paper 1 collapse probability",finite(r.p_collapse)?fmt(100*r.p_collapse)+"%":null],
+    ["Available to the live prediction test",[r.next_surplus,r.lag_ndi,r.L1_gdp,r.L1_gap].every(finite)?"Yes, before country and year filters":"At least one required field is unavailable"]
+  ]);
+}
+$("irish-year").onchange=irelandStory;
+irelandStory();
+$("irish-history").onclick=()=>{$("country").value="IRL";$("series").value="balance";chart();};
+$("irish-rhetoric").onclick=()=>{$("parliament-source").value="annual";parliamentCountries();$("parliament-country").value="IRL";parliamentChart();};
+const papers=[
+  ["1. Surplus duration","Does collapse risk change as a surplus ages? In the archived adjusted comparison, the estimate changes sign when country effects are added. Both intervals include zero.","#history","Explore transition charts",()=>loadTest("Does collapse risk vary with surplus duration?","collapse","ldur")],
+  ["2. Surplus disposition","What happens to fiscal room? In the archived country-effects model, a stronger structural balance was associated with a larger subsequent fall in the debt ratio.","#ireland","Inspect Irish fiscal changes",()=>loadTest("Does structural fiscal room predict next-year debt reduction?","change_debt_pct_gdp","structural_fb")],
+  ["3. Norms versus rules","The Ireland–Singapore case study argues that Singapore’s norm of reserve accumulation preceded formal constitutional protection. The parliamentary series lets readers inspect how each country talks about fiscal choices.","#parliament","Explore the rhetoric charts",()=>loadTest("Does rule strength change the relationship between rhetoric and collapse?","collapse","lag_ndi","L1_fri")],
+  ["4. Measuring fiscal norms","Does the discourse signal travel across countries? The archived common-sample LLM Brier-gain intervals include zero at all three penalties.","#parliament","Inspect archived prediction results",openNext]
+];
+function paperEvidence(box,index) {
+  const effects=parliament.paper_estimates;
+  let points=[],caption="";
+  if(index===1) {
+    points=effects.filter(r=>r.paper===1 && ["Pooled adjusted","Country fixed effects"].includes(r.model))
+      .map(r=>[r.model,r.estimate*100,r.lower*100,r.upper*100]);
+    caption="Established versus first-year surplus · collapse risk in percentage points";
+  }
+  if(index===2) {
+    points=effects.filter(r=>r.paper===2 && r.term==="structural_room" && r.model.endsWith("next_change_debt_pct_gdp"))
+      .map(r=>[r.model.split(" next_change")[0],r.estimate,r.lower,r.upper]);
+    caption="Next-year debt-ratio change per standard deviation of structural balance";
+  }
+  if(index===3) {
+    const year=2019;
+    points=parliament.annual.filter(r=>["IRL","SGP"].includes(r.iso3c) && r.year===year)
+      .map(r=>[r.iso3c==="IRL"?"Ireland":"Singapore",r.ndi,r.ndi_ci_low,r.ndi_ci_high]);
+    caption="Illustrative annual discourse scores in "+year+" · focused classifier";
+  }
+  if(index===4) {
+    points=parliament.forecast.filter(r=>r.sample==="Common coverage" && r.penalty===0.05)
+      .map(r=>[r.model,r.brier_gain,r.lower,r.upper]);
+    caption="Out-of-country Brier gain · common sample, penalty 0.05";
+  }
+  if(!points.length) return;
+  const figure=el("figure",null,box);figure.className="evidence";
+  el("figcaption",caption,figure);
+  const low=Math.min(0,...points.map(r=>r[2])), high=Math.max(0,...points.map(r=>r[3]));
+  const pos=v=>100*(v-low)/(high-low)+"%";
+  for(const [label,estimate,lower,upper] of points) {
+    el("div",label+" "+fmt(estimate)+" ("+fmt(lower)+" to "+fmt(upper)+")",figure);
+    const track=el("div",null,figure);track.className="effect-track";
+    el("em",null,track).style.left=pos(0);
+    const interval=el("i",null,track);
+    interval.style.left=pos(lower);interval.style.right=100-parseFloat(pos(upper))+"%";
+    el("b",null,track).style.left=pos(estimate);
+  }
+}
+for(const [title,description,href,label,action] of papers) {
+  const box=el("article",null,$("paper-cards"));box.className="card";
+  el("h3",title,box);el("p",description,box);
+  paperEvidence(box,Number(title[0]));
+  const link=el("a",label,el("p",null,box));link.href=href;
+  if(title.startsWith("4")) link.onclick=()=>$("forecast-results").closest("details").open=true;
+  const button=el("button","Open related test",box);button.type="button";button.onclick=action;
+}
+
+const outcomeAliases=[
+  ["continue",/first.year|second year|continuation|survive the first/],
+  ["collapse",/collapse|return to deficit|end of (?:a|the) surplus/],
+  ["onset",/onset|entry|enter(?:ing)? (?:a )?surplus/],
+  ["redistribute",/redistribut|saving versus|disposition/],
+  ["next_surplus",/next.year surplus|surplus next year/],
+  ["change_debt_pct_gdp",/debt reduction|debt ratio change|change in debt/],
+  ["ndi_llm",/rhetoric|discourse/]
+];
+const predictorAliases=[
+  ["lag_ndi_kw",/keyword/],["lag_ndi",/rhetoric|discourse/],
+  ["L1_fri",/fiscal rules?|rule strength/],["L1_fc",/fiscal councils?/],
+  ["L1_gap",/output gap|business cycle/],["L1_gdp",/growth/],
+  ["ldur",/duration|age of|how long|surplus ages/],
+  ["structural_fb",/structural (?:balance|fiscal room)|fiscal room/],
+  ["lag_debt",/prior debt|lagged debt/]
+];
+$("interpret").onclick=()=>{
+  const question=$("question").value.toLowerCase();
+  const outcome=outcomeAliases.find(([,pattern])=>pattern.test(question))?.[0];
+  const matches=predictorAliases.filter(([key,pattern])=>pattern.test(question) &&
+    !(outcome==="ndi_llm" && key==="lag_ndi")).map(([key])=>key);
+  if(!outcome || !matches.length || matches.length>2 ||
+      (outcome==="ndi_llm" && question.search(/rhetoric|discourse/) < question.search(/predict|explain|affect/))) {
+    $("mapping").textContent="The wording does not identify a supported outcome and predictor clearly. Select them below. For persistence, choose first-year continuation or established-surplus collapse.";
+    return;
+  }
+  $("outcome").value=outcome;
+  $("predictor").value=matches[0];
+  $("interaction").value=matches.length===2 && /interact|depend|vary|differ|moderate/.test(question)?matches[1]:"";
+  $("mapping").textContent="Proposed outcome: "+outcomes[outcome]+". Predictor: "+predictors[matches[0]]+
+    ($("interaction").value?". Interaction: "+predictors[$("interaction").value]:"")+
+    ". Review the controls and select Run test.";
+};
+
+let pinned, pinnedQuestion, comparison;
+const transitionOutcomes=new Set(["onset","continue","collapse","next_surplus"]);
+const rowKey=r=>r.iso3c+":"+r.year;
+function gfsThreshold(data,threshold) {
+  const lookup=new Map(data.map(r=>[rowKey(r),r]));
+  return data.map(r=>{
+    const current=r.gfs_balance, next=r.gfs_next, prior=r.gfs_prior;
+    const valid=finite(current) && finite(next), surplus=current>=threshold;
+    const established=valid && surplus && finite(prior) && prior>=threshold;
+    let duration=0;
+    if(established) {
+      let year=r.year;
+      let previous=lookup.get(r.iso3c+":"+year)?.gfs_prior;
+      while(finite(previous) && previous>=threshold) {
+        duration++;year--;previous=lookup.get(r.iso3c+":"+year)?.gfs_prior;
+      }
+      if(!finite(previous)) duration=null;
+    }
+    return {...r, onset:valid&&!surplus?Number(next>=threshold):null,
+      continue:valid&&surplus&&finite(prior)&&prior<threshold?Number(next>=threshold):null,
+      collapse:established?Number(next<threshold):null,
+      next_surplus:valid?Number(next>=threshold):null,
+      ldur:duration===null?null:Math.log1p(duration)};
+  });
+}
+function specLabel(spec) {
+  return [outcomes[spec.outcome],predictors[spec.predictor],
+    spec.interaction?"Interaction with "+predictors[spec.interaction]:null,
+    spec.from+"–"+spec.to,spec.within?"Country effects":"Pooled",
+    spec.adjust?"Macro controls":"No macro controls",
+    spec.exclude?"Excludes "+name(spec.exclude):null,
+    finite(spec.threshold)?"GFS surplus threshold "+spec.threshold+"% of GDP":null].filter(Boolean).join(" · ");
+}
+function robustControls() {
+  const change=$("robust-change").value;
+  $("robust-choice").hidden=change!=="drop";
+  $("robust-number").hidden=!["from","to","threshold"].includes(change);
+  $("robust-value-label").hidden=$("robust-choice").hidden && $("robust-number").hidden;
+  Object.assign($("robust-number"),change==="threshold"?
+    {step:0.1,min:-10,max:10,value:0.5}:
+    {step:1,min:first,max:last,value:change==="to"?(pinned?.to??last)-5:(pinned?.from??first)+5});
+}
+options("robust-choice",countries);
+$("robust-choice").value="IRL";
+$("robust-change").onchange=robustControls;
+robustControls();
+$("pin").onclick=()=>{
+  pinned=readSpec();
+  pinnedQuestion=$("question").value;
+  $("pinned").textContent="Pinned: "+specLabel(pinned);
+  $("comparison").replaceChildren();
+  $("export-test").disabled=true;
+  robustControls();
+};
+function comparisonSpec(base,change) {
+  const revised={...base};
+  if(change==="within" || change==="adjust") revised[change]=!base[change];
+  if(change==="drop") revised.exclude=$("robust-choice").value;
+  if(change==="from" || change==="to" || change==="threshold") {
+    const input=$("robust-number");
+    if(!input.value || !input.checkValidity()) throw Error("Enter a valid comparison value.");
+    revised[change]=Number(input.value);
+  }
+  if(change==="measure") {
+    const pairs={lag_ndi:"lag_ndi_kw",lag_ndi_kw:"lag_ndi",lag_norm_bridge_llm:"lag_norm_bridge_kw",lag_norm_bridge_kw:"lag_norm_bridge_llm"};
+    if(!pairs[base.predictor]) throw Error("Pin a discourse or composite norms predictor to switch measurement methods.");
+    revised.predictor=pairs[base.predictor];
+  }
+  if(change==="threshold") {
+    if(!transitionOutcomes.has(base.outcome)) throw Error("Choose a surplus transition or next-year surplus to vary the threshold.");
+    base.threshold=0;
+  }
+  return revised;
+}
+function compareModels(base,revised,common) {
+  const specs=[base,revised];
+  let panels=specs.map(s=>finite(s.threshold)?gfsThreshold(rows,s.threshold):rows);
+  if(common) {
+    const keys=panels.map((panel,i)=>new Set([...modelSample(panel,specs[i]).groups.values()].flat().map(r=>r.key)));
+    const commonRows=panels[0].filter(r=>keys.every(set=>set.has(rowKey(r))));
+    const counts=new Map();
+    for(const row of commonRows) counts.set(row.iso3c,(counts.get(row.iso3c)??0)+1);
+    const keep=new Set(commonRows.filter(r=>!specs.some(s=>s.within) || counts.get(r.iso3c)>=2).map(rowKey));
+    panels=panels.map(panel=>panel.filter(r=>keep.has(rowKey(r))));
+  }
+  return specs.map((spec,i)=>{
+    try {return {spec,fit:estimate(panels[i],spec)};}
+    catch(error) {return {spec,error:error.message};}
+  });
+}
+$("compare-test").onclick=()=>{
+  const target=$("comparison");
+  target.replaceChildren();
+  $("export-test").disabled=true;
+  try {
+    const base={...(pinned??readSpec())},change=$("robust-change").value;
+    const revised=comparisonSpec(base,change),common=$("common").checked;
+    const models=compareModels(base,revised,common);
+    comparison={question:pinnedQuestion??$("question").value,change,common,models};
+    const results=models.map((model,i)=>{
+      const {fit,spec,error}=model;
+      const focal=fit?.results[spec.interaction?fit.results.length-1:0];
+      const factor=binary.has(spec.outcome)?100:1;
+      return [i?"Revised":"Original",specLabel(spec),fit?.n,fit?.g,fit?.events,
+        focal?fmt(factor*focal.effect):null,focal?fmt(factor*focal.lower)+" to "+fmt(factor*focal.upper):error];
+    });
+    const suffix=common && change==="drop"?" Both estimates exclude the selected country on the common sample. Turn off the common sample to see the effect of excluding it.":"";
+    el("p",(common?"Common country-years. ":"Each model uses its available country-years. ")+
+      (change==="threshold"?"Both specifications reconstruct fiscal states from the same GFS series. ":"")+
+      (binary.has(base.outcome)?"Effects are in percentage points per unit of the focal term. ":"Effects are in outcome units per unit of the focal term. ")+suffix,target);
+    const table=el("table",null,el("div",null,target));table.id="comparison-table";
+    table.parentElement.className="scroll";
+    writeTable(table,["Model","Specification","Rows","Countries","Events","Effect","95% interval or sample issue"],results);
+    $("export-test").disabled=false;
+  } catch(error) {el("p",error.message,target);}
+};
+$("export-test").onclick=()=>{
+  const payload=new Blob([JSON.stringify(comparison,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(payload),link=el("a",null,document.body);
+  Object.assign(link,{href:url,download:"fiscal-hypothesis-comparison.json"});
+  link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
