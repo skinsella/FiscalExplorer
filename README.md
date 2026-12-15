@@ -3,9 +3,11 @@
 [Open the live explorer](https://stephenkinsella.net/FiscalExplorer/Fiscal-Surplus-Explorer.html).
 You can also open `Fiscal-Surplus-Explorer.html` locally. The hypothesis lab runs in the browser.
 
+The page opens with a story for general readers in eight chapters, from how long surpluses last to what the evidence means for Ireland. The tools follow below it.
+
 ## Rebuild
 
-From the repository root, run `Rscript build.R`. The build joins the HTML template, JavaScript and checked-in data snapshot. It needs base R and works offline.
+From the repository root, run `python3 build_story.py` if the story snapshots have changed, then `Rscript build.R`. The build joins the HTML template, JavaScript and checked-in data snapshot. It needs base R and works offline.
 
 To refresh the snapshot, use the research workspaces in their original layout and run `Rscript surplus-explorer/build.R --refresh` from NormsMeasurement. This requires the R packages `jsonlite` and `data.table`, and the upstream country-year panel, archived coefficients and parliamentary files referenced in the script.
 
@@ -20,5 +22,9 @@ The archived Paper 1 panel supplies the model sample, observed states and macro 
 The fiscal walkthrough can show newer Irish observations without extending the estimation sample. WEO ratios also supply the threshold sensitivity tests and the revised live disposition classification. Disposition requires an observed continuing surplus and complete prior-year comparisons. It uses the original half-point thresholds for saving and redistribution. The debt-ratio figure on the Paper 2 card is an archived estimate from the original vintage. It measures an association with debt changes and does not use the legacy expenditure variable as an outcome or regressor.
 
 The discourse data combines the focused classifier for Ireland, New Zealand and Singapore and a separate historical classifier across a broader panel. The page labels these series and their coverage separately.
+
+## Story data
+
+`story-stance.csv` holds the restraint share by country and year from the 2.2 million speech corpus (`stance_country_year_v6.csv`), kept where a parliament has at least 50 fiscal speeches, with the net-of-country-and-year residual used in the grid. `story-estimates.csv` holds the published estimates behind chapters 3 to 5, `story-ideology.csv` the five ideology measures from Paper 2, and `story-register.csv` the 33-claim hypothesis register. `build_story.py` turns them into `story-data.json`, adds spell facts computed from the Paper 1 panel and checks the result. `story.js` draws the story charts as plain SVG with no libraries.
 
 GitHub Pages serves the built HTML from the root of `main`.

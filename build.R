@@ -1,5 +1,6 @@
 # Run Rscript build.R beside the explorer files to rebuild from the snapshot.
 # Run Rscript surplus-explorer/build.R --refresh from NormsMeasurement to refresh.
+# Run python3 build_story.py first if the story CSV snapshots change.
 args <- commandArgs(trailingOnly = TRUE)
 script_arg <- grep("^--file=", commandArgs(), value = TRUE)
 explorer_dir <- dirname(normalizePath(sub("^--file=", "", script_arg)))
@@ -11,8 +12,12 @@ render <- function() {
   payload <- readLines(snapshot, warn = FALSE)
   parts <- strsplit(html, "<!-- APP -->", fixed = TRUE)[[1]]
   stopifnot(length(parts) == 2)
+  story_data <- readLines(file.path(explorer_dir, "story-data.json"), warn = FALSE)
+  story_js <- readLines(file.path(explorer_dir, "story.js"), warn = FALSE)
   writeLines(c(parts[1], '<script id="dataset" type="application/json">',
-               payload, "</script>", "<script>", js, "</script>", parts[2]),
+               payload, "</script>", "<script>", js, "</script>",
+               '<script id="story-data" type="application/json">', story_data, "</script>",
+               "<script>", story_js, "</script>", parts[2]),
              file.path(explorer_dir, "Fiscal-Surplus-Explorer.html"))
 }
 

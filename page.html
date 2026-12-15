@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fiscal Surplus Explorer</title>
+<meta name="claude:search" content="A scrolling data story about budget surpluses in 34 countries and how parliamentary talk about fiscal restraint changes when governments run them. Interactive charts show how long surpluses last, a grid of restraint talk by country and year, regression estimates and a register of tested claims. Below the story sit tools to explore country fiscal histories and test hypotheses.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -75,17 +76,192 @@ figure.evidence>div:not(.effect-track){margin-top:.35rem}
 #irish-strip{height:170px;cursor:pointer;margin:1.2rem 0 .3rem}#chart-hover{min-height:1.5em}
 .axis{display:flex;justify-content:space-between;position:relative;color:var(--muted);font-size:.75rem;margin-top:-2px}.axis .zero{position:absolute;transform:translateX(-50%);color:var(--deficit);font-weight:600}
 @media (max-width:600px){nav{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;gap:1rem}nav a{font-size:.85rem}#canvas{height:400px}.hero-figure canvas{height:150px}}
+
+/* Story */
+.story{width:min(1100px,92vw);margin:0 auto;padding:clamp(1rem,3vw,2rem) 0 0}
+.story section.chapter{background:none;border:0;border-radius:0;margin:0;border-bottom:1px solid var(--line);padding:clamp(1.8rem,4.5vw,3.4rem) 0;scroll-margin-top:3.6rem}
+.story section.chapter:last-child{border-bottom:0}
+.kicker{font:600 .9rem/1 var(--body);color:var(--surplus);margin:0 0 .7rem}
+.chapter h2,.explore-intro h2{font-size:clamp(1.8rem,4.2vw,2.9rem);max-width:22ch;margin-bottom:.6em}
+.chapter p{font-size:1.07rem;line-height:1.62;max-width:64ch}
+.chapter p.meta,.chapter p.sub{font-size:.88rem;line-height:1.5}
+.story-figure{margin:1.4rem 0 1.3rem;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:clamp(.8rem,2.5vw,1.4rem)}
+.story-figure h3{margin:0 0 .25rem;font-size:1.05rem}
+.story-figure .sub{color:var(--muted);margin:0 0 .8rem;max-width:70ch}
+.story-figure .meta{margin:.8rem 0 0}
+.story-svg{width:100%;height:auto;display:block}
+.story-svg.fixed{width:auto;max-width:none}
+.story-svg text{font-family:var(--body);fill:var(--ink)}
+.story-svg .tick{font-size:12px;fill:var(--muted)}.story-svg .tick.strong{fill:var(--ink);font-weight:500}
+.story-svg .value{font-size:13px;font-weight:600}
+.story-svg .axis-title{font-size:12px;fill:var(--muted)}
+.story-svg .gridline{stroke:var(--grid);stroke-width:1}.story-svg .zeroline{stroke:var(--ink);stroke-width:1.2;opacity:.55}
+.story-svg [tabindex]{outline:none}
+.story-svg rect[tabindex]:focus-visible,.story-svg circle[tabindex]:focus-visible,.story-svg g:focus-visible circle,.story-svg g:focus-visible rect:not([fill=transparent]){stroke:var(--gilt);stroke-width:3}
+.story-grid-wrap{overflow-x:auto;padding-bottom:.4rem}
+.story-tip{position:fixed;z-index:50;max-width:290px;background:var(--navy);color:#e8eef4;font-size:.85rem;line-height:1.4;padding:.55rem .7rem;border-radius:4px;pointer-events:none;box-shadow:0 4px 14px rgba(19,41,61,.25)}
+.story-tip b{color:#fff}.story-tip .muted{color:#a9bccd}
+.toggle{display:flex;gap:.4rem 1.2rem;flex-wrap:wrap;font-size:.92rem;margin:0 0 .8rem}
+.toggle label{display:inline-flex;align-items:center;gap:.45rem;font-weight:500;color:var(--ink)}
+.toggle input{min-height:0;accent-color:var(--surplus)}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(400px,100%),1fr));gap:0 1.2rem}
+#story-register-detail{min-height:3.2em;font-size:.95rem;margin:.7rem 0 0;max-width:70ch}
+#story-register-detail .muted{color:var(--muted);font-size:.88rem}
+.explore-intro{width:min(1100px,92vw);margin:0 auto;padding:2.6rem 0 .2rem;border-top:3px solid var(--navy)}
+.explore-intro p{font-size:1.05rem}
 </style>
 </head>
 <body>
 <header>
-<p class="meta">Budget surplus research programme</p>
-<h1>Fiscal Surplus Explorer</h1>
-<p>When does a country enter surplus, stay there, or return to deficit? Explore the historical record and test what might explain it.</p>
+<p class="meta">Fiscal Surplus Explorer</p>
+<h1>What happens when a government has money left over?</h1>
+<p>Ireland has run a budget surplus in six of the last eight years, and the argument about what to do with the money is loud. This page follows surpluses in 34 countries, and what their parliaments said while the money came in.</p>
 <figure class="hero-figure"><canvas id="hero-stripe" role="img" aria-label="Irish general government balance as a share of GDP each year since 1990. Select a bar to open that year."></canvas>
 <figcaption id="hero-caption">Ireland’s general government balance, % of GNI*. Select a year to open it below.</figcaption></figure>
 </header>
-<nav aria-label="Sections"><a href="#ireland">Ireland</a><a href="#papers">The four papers</a><a href="#overview">Surplus spells</a><a href="#history">Country histories</a><a href="#parliament">Parliamentary rhetoric</a><a href="#gaps">Research gaps</a><a href="#lab">Hypothesis lab</a></nav>
+<nav aria-label="Sections"><a href="#story">The story</a><a href="#ch-ireland">Ireland now</a><a href="#explore">Explore</a><a href="#ireland">Irish years</a><a href="#history">Country histories</a><a href="#parliament">Parliamentary rhetoric</a><a href="#lab">Hypothesis lab</a></nav>
+<div class="story" id="story">
+
+<section class="chapter" id="ch-rare" aria-labelledby="h-rare">
+<p class="kicker">Chapter 1</p>
+<h2 id="h-rare">Surpluses are rare, and most of them end quickly</h2>
+<p>Across 34 countries from 1990 to 2022, only <span data-fact="panel_surplus_share"></span>% of years ended with the government taking in more than it spent. When a run of surplus years does begin, the odds are that it will be over within a few years.</p>
+<p>Of the <span data-fact="spells_closed"></span> runs that had finished by 2022, <span data-fact="spell_short_share"></span>% lasted one or two years, and the typical run lasted <span data-fact="spell_median"></span> years. A handful went on for more than a decade, which is why a long surplus stands out so much.</p>
+<figure class="story-figure">
+<h3>How long finished surplus runs lasted</h3>
+<p class="sub">Each bar counts runs of consecutive surplus years. Hover or tab to a bar for its count.</p>
+<div id="story-spells"></div>
+<p class="meta">General government balance from the Paper 1 panel, 34 countries, 1990 to 2022. The <span data-fact="spells_open"></span> runs still going in 2022 are left out because their length is not yet known.</p>
+</figure>
+</section>
+
+<section class="chapter" id="ch-speech" aria-labelledby="h-speech">
+<p class="kicker">Chapter 2</p>
+<h2 id="h-speech">We read 2.2 million speeches from 34 parliaments</h2>
+<p>To see whether politicians argue differently once the money is there, we gathered <span data-fact="speeches"></span> parliamentary speeches from 1988 to 2026. A language model, trained on labels written by Claude, sorted each speech by what it asks for on spending and taxes.</p>
+<p>More than half of all speeches take no fiscal side, and among those that do, calls to spend more or tax less outnumber calls for restraint by almost two to one.</p>
+<figure class="story-figure">
+<h3>What parliamentary speeches ask for</h3>
+<div id="story-stance"></div>
+<div class="key" id="story-stance-key"></div>
+<p class="meta">All classified speeches in the corpus. On a held-out test set of 9,121 speeches, the model agrees with Claude’s labels 78% of the time.</p>
+</figure>
+<p>The measure used from here on is the restraint share, the percentage of fiscal speeches in a parliament each year that ask for restraint. In the years we can match to fiscal data, it averages <span data-fact="mean_restraint"></span>%.</p>
+<figure class="story-figure">
+<h3>Restraint talk in every parliament, every year</h3>
+<p class="sub">Every square is one parliament in one year, and a green outline marks a surplus year. Blue squares hold more restraint talk than usual for that country and that year, and gold squares hold less.</p>
+<div class="toggle" role="radiogroup" aria-label="Colour the squares by">
+<label><input type="radio" name="grid-mode" value="net" checked> Against the usual for that country and year</label>
+<label><input type="radio" name="grid-mode" value="raw"> Raw restraint share</label>
+</div>
+<div class="story-grid-wrap"><div id="story-grid"></div></div>
+<p class="meta">Years with fewer than 50 fiscal speeches are left out. Grey squares have speech data but no matching fiscal year. “Against the usual” removes each country’s average and each year’s average across countries, so a pandemic year does not dominate.</p>
+</figure>
+<p>Follow the outlined runs along their rows and the squares tend to turn gold, often a year or two in. Ireland in the late 1990s and Germany from 2013 to 2019 are clear cases.</p>
+</section>
+
+<section class="chapter" id="ch-fades" aria-labelledby="h-fades">
+<p class="kicker">Chapter 3</p>
+<h2 id="h-fades">The case for restraint fades once the money arrives</h2>
+<p>Compared with its own deficit years, a parliament gives about 5 fewer points of its fiscal talk to restraint after a surplus year. Out of an average of about 37 points, that is roughly one restraint speech in seven going quiet.</p>
+<p>The drop starts in the first surplus year and deepens over the next three. It holds when each year is compared only with the same year in other countries, though it shrinks to about <span data-fact="year_fe_abs"></span> points.</p>
+<figure class="story-figure">
+<h3>Restraint talk in each year of a surplus run</h3>
+<p class="sub">Dots show the change against the same country’s deficit years, with 95% intervals. Hover for detail.</p>
+<div class="toggle"><label><input type="checkbox" id="story-like-years"> Compare like years only (year fixed effects)</label></div>
+<div id="story-spell-coef"></div>
+<p class="meta">Country fixed effects, intervals clustered by country. <span data-fact="main_n"></span> country-years in <span data-fact="main_countries"></span> countries, 1991 to 2023.</p>
+</figure>
+<p>Government and opposition both go quiet, with government restraint talk falling by about 8 points after a surplus year and opposition restraint talk by about 5. Each of those results passes every check we ran.</p>
+<p>One country is not driving the result either, because restraint talk is lower in surplus years in <span data-fact="within_lower"></span> of the <span data-fact="within_total"></span> parliaments that have seen both kinds of year. Ireland sits near the top of that list.</p>
+<figure class="story-figure">
+<h3>Country by country, surplus years against deficit years</h3>
+<p class="sub">Each dot is a country’s average gap after removing its usual level and each year’s shared mood. Green dots are countries where restraint talk is lower in surplus years.</p>
+<div id="story-countries"></div>
+<p class="meta">Countries with at least one surplus year and one deficit year in the speech data. Singapore has no IMF general government balance and is left out.</p>
+</figure>
+<p>A simple average across countries would hide all of this, because pooled together restraint takes <span data-fact="pooled_surplus"></span>% of fiscal talk in surplus years and <span data-fact="pooled_deficit"></span>% in deficit years. The countries that often run surpluses also talk about restraint more, so the two effects cancel out.</p>
+</section>
+
+<section class="chapter" id="ch-order" aria-labelledby="h-order">
+<p class="kicker">Chapter 4</p>
+<h2 id="h-order">Money first, words second</h2>
+<p>If talk drove budgets, restraint talk would rise before a surplus and help bring it about. The data point the other way, with restraint talk falling after last year’s surplus rather than before next year’s.</p>
+<div class="pair">
+<figure class="story-figure">
+<h3>Which surplus moves this year’s talk?</h3>
+<p class="sub">All three years tested together.</p>
+<div id="story-timing"></div>
+</figure>
+<figure class="story-figure">
+<h3>Does restraint talk predict surpluses?</h3>
+<p class="sub">Per 10 extra points of restraint talk, holding this year’s balance fixed.</p>
+<div id="story-reverse"></div>
+</figure>
+</div>
+<p>Run the test the other way and restraint talk tells us little about what comes next. More of it does not make a surplus next year more likely, and it does not predict when a surplus run starts or ends.</p>
+<p>None of this proves that talk never matters, because with only 44 surplus starts and 31 endings to learn from, a modest effect could hide inside these wide intervals. What the data do not show is any reliable push from words to budgets.</p>
+</section>
+
+<section class="chapter" id="ch-windfall" aria-labelledby="h-windfall">
+<p class="kicker">Chapter 5</p>
+<h2 id="h-windfall">Planned or windfall, the talk fades the same way</h2>
+<p>A surplus can come from discipline or from luck, such as tax receipts that beat the forecast. We measured luck four ways using the IMF’s own forecasts, and restraint talk falls by the same amount after windfall surpluses as after the rest.</p>
+<figure class="story-figure">
+<h3>Restraint talk the year after a surplus</h3>
+<p class="sub">Gold squares follow windfall surpluses and green dots follow all other surpluses, under four ways of defining a windfall.</p>
+<div id="story-windfall"></div>
+<p class="meta">Windfalls are measured against successive IMF World Economic Outlook forecasts. No difference between the two kinds of surplus comes close to statistical significance, with p-values from 0.34 to 0.95.</p>
+</figure>
+</section>
+
+<section class="chapter" id="ch-money" aria-labelledby="h-money">
+<p class="kicker">Chapter 6</p>
+<h2 id="h-money">What happens to the money itself?</h2>
+<p>A companion paper asks what governments do with a surplus, whether they save it, spend it or cut taxes. Many people expect right-leaning governments to save more, so we tested five separate measures of government ideology.</p>
+<p>None of the five passes the usual test once each country is compared with itself, and the one that comes closest is not backed up by the other four. Windfall surpluses show no different use of the money either, once growth at the time is taken into account.</p>
+<figure class="story-figure">
+<h3>Does ideology predict how a surplus is used?</h3>
+<p class="sub">Each dot is the p-value on ideology in a model with country fixed effects. Only dots in the shaded band would clear the usual bar.</p>
+<div id="story-ideology"></div>
+<p class="meta">ParlGov and CPDS cabinet positions, the Manifesto Project left-right score, and two Chapel Hill Expert Survey measures. Chapel Hill data cover fewer countries and years.</p>
+</figure>
+</section>
+
+<section class="chapter" id="ch-checks" aria-labelledby="h-checks">
+<p class="kicker">Chapter 7</p>
+<h2 id="h-checks">We tested 33 claims, and most did not survive</h2>
+<p>Every idea, ours and the literature’s, went through the same checks, including a wild bootstrap, a placebo test, dropping one country at a time and a correction for testing many ideas at once. Ideas found by screening the data also had to work in countries held back from the screen.</p>
+<p>Three claims hold up in full, including the fall in restraint talk on both sides of the chamber. The headline fall fails only the placebo test, because surpluses come in runs and next year’s surplus stands in for last year’s, and when all three years are tested together only last year matters.</p>
+<figure class="story-figure">
+<h3>Every claim we tested</h3>
+<p class="sub">Each square is one claim. Hover, tap or tab to a square to read it.</p>
+<div id="story-register"></div>
+<div class="key" id="story-register-key"></div>
+<p id="story-register-detail" aria-live="polite"></p>
+<p class="meta">The full register, with cards for each claim, sits in the research archive. Results use a false discovery rate of 10% across the register.</p>
+</figure>
+</section>
+
+<section class="chapter" id="ch-ireland" aria-labelledby="h-ireland">
+<p class="kicker">Chapter 8</p>
+<h2 id="h-ireland">What this means for Ireland</h2>
+<p>Ireland’s record shows the pattern at its sharpest in the late 1990s, when restraint talk in the Oireachtas fell from about a third of fiscal speeches to under a fifth. The surpluses of 2003 to 2006 were different, with restraint talk staying high until it dropped in 2007, the last surplus year before the crash.</p>
+<p>After the crash restraint talk climbed above half in most years from 2009 to 2015. It fell again in the pandemic and recovered to 36.5% in 2022, the first year of the current run of surpluses.</p>
+<figure class="story-figure">
+<h3>Restraint talk in the Oireachtas</h3>
+<p class="sub">Share of Irish fiscal speeches asking for restraint. Hover for each year.</p>
+<div id="story-ireland"></div>
+<p class="meta">Years with at least 50 classified fiscal speeches. The low readings in 2020 and 2021 fall in pandemic deficit years. Restraint talk fell from 2019 to 2020 in 29 of the 34 parliaments.</p>
+</figure>
+<p>The state has since tried to lock some saving in by law rather than leave it to the mood of the chamber. Under the Future Ireland Fund and Infrastructure, Climate and Nature Fund Act 2024, 0.8% of GDP is paid into the Future Ireland Fund each year from 2024 to 2035.</p>
+<p>The evidence here suggests why that design matters. If the case for restraint fades as a surplus goes on, a commitment made before the money arrives is likely to last longer than one that has to be argued for again each year.</p>
+<p class="meta">Sources for this chapter are the Department of Finance press release on the first annual transfer (22 October 2024) and the Act as published in the Irish Statute Book.</p>
+</section>
+
+</div>
+
+<div class="explore-intro" id="explore"><p class="kicker">Explore it yourself</p><h2>The full record behind the story</h2><p>Open any year of Ireland’s public finances, any country’s fiscal history or the parliamentary series, or test an idea of your own in the hypothesis lab.</p></div>
 <main>
 <section id="ireland">
 <h2>What should Ireland do with a surplus?</h2>

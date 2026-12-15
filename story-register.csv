@@ -1,0 +1,34 @@
+id,claim,source,verdict,n,countries,beta,p_wild,q_bh
+H01,More restraint talk makes a surplus next year more likely,existing,not supported,569,32,-0.0133,0.9599,1.0
+H02,More restraint talk makes a surplus onset more likely,existing,not supported,390,31,-0.099,0.7956,0.9377
+H03,More restraint than expansion talk lowers the risk that an established surplus collapses,existing,not supported,132,19,-0.4108,0.495,0.7778
+H04,A surplus year lowers restraint talk the following year,existing,"passes, but fails the placebo",572,32,-0.0511,0.0,0.0
+H05,A surplus year lowers government restraint talk the following year,existing,supported,463,26,-0.0802,0.0,0.0
+H06,A surplus year lowers opposition restraint talk the following year,existing,supported,466,26,-0.0512,0.002,0.0073
+H07,Keyword norm language makes a surplus next year more likely,existing,not supported,290,29,0.0471,0.2926,0.5082
+H08,Keyword norm language lowers the risk of surplus collapse,existing,not supported,36,9,-0.1395,0.6713,0.9231
+H09,Stronger fiscal rules lower the risk of surplus collapse,existing,not supported,185,22,-0.0583,0.1503,0.2918
+H10,A fiscal council lowers the risk of surplus collapse,existing,not supported,185,22,0.2004,0.0481,0.1181
+H11,An election year raises the risk of surplus collapse,existing,not supported,152,18,-0.0238,0.5932,0.8511
+H14,Fragmented parliaments raise the risk of surplus collapse,existing,not supported,155,18,-0.0469,0.1864,0.3417
+H15,Higher debt makes a surplus onset more likely,literature,not supported,700,34,0.0004,0.5371,0.8056
+H16,A positive output gap makes a surplus onset more likely,literature,not supported,720,34,-0.015,0.004,0.012
+H17,A higher revealed fiscal norm index lowers the risk of surplus collapse,existing,suggestive,172,20,-0.4571,0.0501,0.1181
+H18,More appropriateness language in debate makes a surplus next year more likely,existing,suggestive,420,32,0.1164,0.0601,0.1323
+H19,More norm framing in IMF Article IV reports makes a surplus next year more likely,existing,not supported,163,26,0.3958,0.6994,0.9232
+H20,A surplus year raises the share of speeches that take a fiscal position the following year,literature,not supported,572,32,-0.0038,0.7876,0.9377
+G01,A numerical debt rule makes a surplus next year more likely,generated,did not replicate on held-out countries,673,23,0.1931,0.01,1.0
+G02,A fiscal rule institution makes a surplus next year more likely,generated,did not replicate on held-out countries,658,23,0.0595,0.002,1.0
+G03,A fiscal rule institution makes a surplus onset more likely,generated,did not replicate on held-out countries,512,23,0.031,0.0,1.0
+G04,A balanced budget rule makes a surplus onset more likely,generated,did not replicate on held-out countries,523,23,0.101,0.0,1.0
+G05,More fragmented parliaments see fewer surplus collapses,generated,did not replicate on held-out countries,92,10,-0.0749,0.024,0.6286
+G06,Higher debt lowers the risk of surplus collapse,generated,did not replicate on held-out countries,106,12,-0.0078,0.0,0.9377
+G07,Spending rises faster after a positive output gap,generated,"passes, but fails the placebo",665,23,0.4555,0.0,0.0
+G08,More appropriateness language in debate is followed by rising revenue,generated,suggestive,275,21,0.7508,0.4008,0.1978
+G09,A fiscal council lowers restraint talk in parliament,generated,"passes, but fails the placebo",390,21,-0.1116,0.01,0.0
+L01,Spending rises in the year after a surplus,literature,"passes, but fails the placebo",962,34,0.5214,0.004,0.012
+L02,Revenue falls in the year after a surplus,literature,"passes, but fails the placebo",962,34,-0.4917,0.0,0.0
+L03,"Spending rises in the year after a surplus, holding last year's change in spending fixed",literature,"passes, but fails the placebo",934,34,0.4123,0.024,0.0661
+L04,"Revenue falls in the year after a surplus, holding last year's change in revenue fixed",literature,supported,934,34,-0.4322,0.0,0.0
+L05,"The cyclically adjusted primary balance worsens in the year after a surplus, so governments loosen policy on purpose",literature,"passes, but fails the placebo",867,34,-1.132,0.0,0.0
+L06,The cyclically adjusted overall balance worsens in the year after a surplus,literature,"passes, but fails the placebo",872,34,-0.9782,0.0,0.0
